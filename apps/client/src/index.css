@@ -1,0 +1,270 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --kb-bg-deep: #120e0a;
+    --kb-wood-dark: #1d1610;
+    --kb-wood-mid: #2a2017;
+    --kb-stone-dark: #1c2026;
+    --kb-stone-mid: #282f38;
+    --kb-gold: #e5b84b;
+    --kb-gold-bright: #fcd34d;
+    --kb-gold-dim: #926f2b;
+    --kb-parchment: #f5e6c8;
+    --kb-crimson: #dc2626;
+    --kb-emerald: #10b981;
+    --kb-arcane: #8b5cf6;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--kb-bg-deep);
+    color: #fef3c7;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+/* Medieval Display Typography */
+.font-display {
+  font-family: 'Cinzel', 'Trajan Pro', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  letter-spacing: 0.04em;
+}
+
+/* Safe-Area Helpers for Android / iOS Notch & Navigation Bars */
+.safe-top {
+  padding-top: max(0.35rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+.safe-left {
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+}
+
+.safe-right {
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+
+.safe-inset {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+/* Stylized Medieval Panels */
+.kb-panel {
+  background: linear-gradient(180deg, rgba(38, 29, 21, 0.96) 0%, rgba(22, 17, 13, 0.97) 100%);
+  border: 1.5px solid rgba(229, 184, 75, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.16),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.55),
+    0 10px 28px rgba(0, 0, 0, 0.65);
+}
+
+.kb-panel-stone {
+  background: linear-gradient(180deg, rgba(35, 40, 48, 0.94) 0%, rgba(20, 23, 29, 0.96) 100%);
+  border: 1.5px solid rgba(203, 165, 92, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.kb-hud-pill {
+  background: linear-gradient(180deg, rgba(30, 23, 17, 0.92) 0%, rgba(18, 14, 10, 0.94) 100%);
+  border: 1px solid rgba(229, 184, 75, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.12),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(6px);
+}
+
+/* Ornate Medieval Buttons */
+.kb-btn-gold {
+  background: linear-gradient(180deg, #f5c84c 0%, #c88a1e 55%, #9a6310 100%);
+  border: 1.5px solid #fde68a;
+  color: #1c1207;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 4px 14px rgba(217, 119, 6, 0.4);
+  transition: transform 120ms ease, filter 120ms ease, box-shadow 120ms ease;
+}
+
+.kb-btn-gold:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 6px 20px rgba(245, 158, 11, 0.55);
+}
+
+.kb-btn-gold:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.kb-btn-stone {
+  background: linear-gradient(180deg, #3c3228 0%, #261f18 100%);
+  border: 1.5px solid rgba(229, 184, 75, 0.45);
+  color: #fef3c7;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.15),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.kb-btn-stone:hover:not(:disabled) {
+  border-color: rgba(252, 211, 77, 0.8);
+  background: linear-gradient(180deg, #4b3e31 0%, #2f261d 100%);
+}
+
+.kb-btn-stone:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.kb-btn-crimson {
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  border: 1.5px solid #fca5a5;
+  color: #fff5f5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 4px 14px rgba(185, 28, 28, 0.45);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.kb-btn-crimson:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.kb-btn-crimson:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.kb-btn-emerald {
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+  border: 1.5px solid #6ee7b7;
+  color: #ecfdf5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 4px 14px rgba(5, 150, 105, 0.45);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.kb-btn-emerald:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.kb-btn-emerald:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Custom Scrollbar for Lists/Modals */
+.kb-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.kb-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 11, 8, 0.5);
+  border-radius: 9999px;
+}
+
+.kb-scroll::-webkit-scrollbar-thumb {
+  background: rgba(229, 184, 75, 0.4);
+  border-radius: 9999px;
+}
+
+.kb-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(252, 211, 77, 0.65);
+}
+
+/* Animations */
+@keyframes kb-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes kb-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kb-star-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-25deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.22) rotate(6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes kb-pulse-amber {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55), 0 6px 18px rgba(0, 0, 0, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0), 0 6px 18px rgba(0, 0, 0, 0.55);
+  }
+}
+
+.animate-kb-float {
+  animation: kb-float 3.8s ease-in-out infinite;
+}
+
+.animate-kb-pop {
+  animation: kb-pop-in 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-kb-star {
+  animation: kb-star-burst 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-kb-horn {
+  animation: kb-pulse-amber 1.8s ease-in-out infinite;
+}
+
+/* Compact Landscape Mobile Adjustments (e.g. 844x390 Android) */
+@media (max-height: 460px) {
+  .kb-compact-text {
+    font-size: 0.72rem;
+    line-height: 1rem;
+  }
+}

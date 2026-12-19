@@ -1,0 +1,745 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import {
+  createDefaultSavePayload,
+  type AuthResponseDTO,
+  type LeaderboardResponseDTO,
+  type SavePayload,
+  type SubmitRunRequestDTO,
+} from '@kingdom-bastion/shared';
+import { buildApp } from '../app.js';
+
+function makeValidCampaignRun(overrides: Partial<SubmitRunRequestDTO> = {}): SubmitRunRequestDTO {
+  return {
+    mapId: 'map_01',
+    heroId: 'sir_roland',
+    victory: true,
+    wavesCleared: 10,
+    livesRemaining: 19,
+    score: 9200,
+    enemiesDefeated: 150,
+    goldEarned: 1800,
+    towersBuilt: 9,
+    durationSeconds: 310,
+    clientVersion: '1.0.0',
+    ...overrides,
+  };
+}
+
+function makeValidEndlessRun(overrides: Partial<SubmitRunRequestDTO> = {}): SubmitRunRequestDTO {
+  return {
+    mapId: 'endless',
+    heroId: 'lyra',
+    victory: false,
+    wavesCleared: 22,
+    livesRemaining: 0,
+    score: 26500,
+    enemiesDefeated: 420,
+    goldEarned: 5800,
+    towersBuilt: 12,
+    durationSeconds: 740,
+    clientVersion: '1.0.0',
+    ...overrides,
+  };
+}
+
+describe('Kingdom Bastion TD Backend API', () => {
+  let app: FastifyInstance;
+
+  beforeEach(async () => {
+    app = await buildApp({
+      dbPath: ':memory:',
+      logger: false,
+      bcryptRounds: 4,
+      rateLimitMax: 500,
+    });
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  describe('Health & Error Handling', () => {
+    it('GET /api/health returns ok and connected SQLite status', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/health' });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.status).toBe('ok');
+      expect(body.db).toBe('connected');
+      expect(typeof body.timestamp).toBe('string');
+      expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
+    });
+
+    it('returns structured ApiErrorDTO for unknown routes', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/nonexistent' });
+      expect(res.statusCode).toBe(404);
+      const body = res.json();
+      expect(body).toMatchObject({
+        error: 'NOT_FOUND',
+        statusCode: 404,
+      });
+    });
+  });
+
+  describe('Authentication & Guest-to-Account Upgrade', () => {
+    it('creates and resumes a guest account by deviceId', async () => {
+      const first = await app.inject({
+        method: 'POST',
+        url: '/api/auth/guest',
+        payload: { deviceId: 'android-device-001', preferredUsername: 'KnightGuest' },
+      });
+      expect(first.statusCode).toBe(200);
+      const firstBody = first.json<AuthResponseDTO>();
+      expect(firstBody.token).toBeTruthy();
+      expect(firstBody.user.isGuest).toBe(true);
+      expect(firstBody.user.username).toBe('KnightGuest');
+
+      // Re-authenticating with same deviceId resumes the same user
+      const second = await app.inject({
+        method: 'POST',
+        url: '/api/auth/guest',
+        payload: { deviceId: 'android-device-001' },
+      });
+      expect(second.statusCode).toBe(200);
+      const secondBody = second.json<AuthResponseDTO>();
+      expect(secondBody.user.id).toBe(firstBody.user.id);
+      expect(secondBody.user.username).toBe('KnightGuest');
+
+      // Protected /api/auth/me works with Bearer token
+      const me = await app.inject({
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: { authorization: `Bearer ${secondBody.token}` },
+      });
+      expect(me.statusCode).toBe(200);
+      expect(me.json().user).toEqual(firstBody.user);
+    });
+
+    it('rejects unauthenticated access to protected routes', async () => {
+      const noToken = await app.inject({ method: 'GET', url: '/api/auth/me' });
+      expect(noToken.statusCode).toBe(401);
+      expect(noToken.json().error).toBe('UNAUTHORIZED');
+
+      const badToken = await app.inject({
+        method: 'GET',
+        url: '/api/save',
+        headers: { authorization: 'Bearer invalid.jwt.token' },
+      });
+      expect(badToken.statusCode).toBe(401);
+    });
+
+    it('registers a user with bcrypt password hash, rejects duplicates, and logs in', async () => {
+      const reg = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: 'SirRoland99', password: 'StrongPassword123!' },
+      });
+      expect(reg.statusCode).toBe(201);
+      const regBody = reg.json<AuthResponseDTO>();
+      expect(regBody.user.username).toBe('SirRoland99');
+      expect(regBody.user.isGuest).toBe(false);
+      expect(regBody.token).toBeTruthy();
+
+      // Verify password is stored hashed, never plaintext
+      const row = app.db
+        .prepare('SELECT password_hash FROM users WHERE id = ?')
+        .get(regBody.user.id) as { password_hash: string };
+      expect(row.password_hash).toBeTruthy();
+      expect(row.password_hash).not.toBe('StrongPassword123!');
+      expect(row.password_hash.startsWith('$2')).toBe(true);
+
+      // Duplicate username (case-insensitive) rejected with 409
+      const dup = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: 'sirroland99', password: 'AnotherPassword123!' },
+      });
+      expect(dup.statusCode).toBe(409);
+      expect(dup.json().error).toBe('USERNAME_TAKEN');
+
+      // Wrong password rejected
+      const badLogin = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'SirRoland99', password: 'WrongPassword!' },
+      });
+      expect(badLogin.statusCode).toBe(401);
+      expect(badLogin.json().error).toBe('INVALID_CREDENTIALS');
+
+      // Valid login succeeds
+      const goodLogin = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'SirRoland99', password: 'StrongPassword123!' },
+      });
+      expect(goodLogin.statusCode).toBe(200);
+      const loginBody = goodLogin.json<AuthResponseDTO>();
+      expect(loginBody.user.id).toBe(regBody.user.id);
+      expect(loginBody.token).toBeTruthy();
+    });
+
+    it('upgrades an existing guest account while preserving cloud save and leaderboard scores', async () => {
+      // 1. Create guest session
+      const guestRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/guest',
+        payload: { deviceId: 'pixel-8-pro-xyz' },
+      });
+      const guestAuth = guestRes.json<AuthResponseDTO>();
+
+      // 2. Guest saves campaign progress
+      const guestSave = createDefaultSavePayload({
+        playerId: guestAuth.user.id,
+        username: guestAuth.user.username,
+        isGuest: true,
+        deviceId: 'pixel-8-pro-xyz',
+      });
+      guestSave.profile.mapProgress.map_01.completed = true;
+      guestSave.profile.mapProgress.map_01.bestStars = 3;
+      guestSave.profile.mapProgress.map_01.bestScore = 9500;
+      guestSave.profile.mapProgress.map_02.unlocked = true;
+      guestSave.profile.totalStarsEarned = 3;
+
+      const putSaveRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${guestAuth.token}` },
+        payload: { save: guestSave },
+      });
+      expect(putSaveRes.statusCode).toBe(200);
+
+      // 3. Guest submits a valid leaderboard run
+      const submitRes = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${guestAuth.token}` },
+        payload: makeValidCampaignRun({ score: 9500 }),
+      });
+      expect(submitRes.statusCode).toBe(200);
+      expect(submitRes.json().accepted).toBe(true);
+
+      // 4. Guest registers a permanent account (using deviceId)
+      const upgradeRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: {
+          username: 'BastionCommander',
+          password: 'SecurePassword456!',
+          deviceId: 'pixel-8-pro-xyz',
+        },
+      });
+      expect(upgradeRes.statusCode).toBe(201);
+      const upgraded = upgradeRes.json<AuthResponseDTO>();
+      expect(upgraded.user.id).toBe(guestAuth.user.id);
+      expect(upgraded.user.username).toBe('BastionCommander');
+      expect(upgraded.user.isGuest).toBe(false);
+
+      // 5. Cloud save is preserved and updated with the registered identity
+      const saveAfter = await app.inject({
+        method: 'GET',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${upgraded.token}` },
+      });
+      expect(saveAfter.statusCode).toBe(200);
+      const loadedSave: SavePayload = saveAfter.json().save;
+      expect(loadedSave.profile.mapProgress.map_01.bestStars).toBe(3);
+      expect(loadedSave.profile.mapProgress.map_02.unlocked).toBe(true);
+      expect(loadedSave.profile.username).toBe('BastionCommander');
+      expect(loadedSave.profile.isGuest).toBe(false);
+
+      // 6. Leaderboard entry is preserved and shows the new registered username
+      const lbAfter = await app.inject({
+        method: 'GET',
+        url: '/api/leaderboard/map_01',
+        headers: { authorization: `Bearer ${upgraded.token}` },
+      });
+      expect(lbAfter.statusCode).toBe(200);
+      const lbBody = lbAfter.json<LeaderboardResponseDTO>();
+      expect(lbBody.entries).toHaveLength(1);
+      expect(lbBody.entries[0].username).toBe('BastionCommander');
+      expect(lbBody.entries[0].score).toBe(9500);
+      expect(lbBody.playerEntry?.userId).toBe(upgraded.user.id);
+    });
+  });
+
+  describe('Cloud Save & Optimistic Locking Conflict Merge', () => {
+    it('returns default save initially, persists PUT saves, and rejects invalid payloads', async () => {
+      const reg = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: 'SaveTester', password: 'Password123!' },
+      });
+      const { token, user } = reg.json<AuthResponseDTO>();
+
+      // Initial GET returns default save
+      const initialGet = await app.inject({
+        method: 'GET',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(initialGet.statusCode).toBe(200);
+      expect(initialGet.json().isDefault).toBe(true);
+      const save: SavePayload = initialGet.json().save;
+      expect(save.version).toBe(1);
+      expect(save.profile.mapProgress.map_01.unlocked).toBe(true);
+
+      // Invalid payload rejected by Zod with 400
+      const badPut = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: { version: 'not-a-number' } },
+      });
+      expect(badPut.statusCode).toBe(400);
+      expect(badPut.json().error).toBe('VALIDATION_ERROR');
+
+      // Valid PUT persists and increments version
+      save.profile.mapProgress.map_01.completed = true;
+      save.profile.mapProgress.map_01.bestStars = 2;
+      save.profile.mapProgress.map_01.bestWave = 10;
+      save.profile.totalStarsEarned = 2;
+
+      const firstPut = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save },
+      });
+      expect(firstPut.statusCode).toBe(200);
+      const putBody = firstPut.json();
+      expect(putBody.status).toBe('accepted');
+      expect(putBody.conflict).toBe(false);
+      expect(putBody.save.version).toBe(2);
+      expect(putBody.save.profile.playerId).toBe(user.id);
+
+      // Subsequent GET returns persisted save
+      const reload = await app.inject({
+        method: 'GET',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(reload.statusCode).toBe(200);
+      expect(reload.json().isDefault).toBe(false);
+      expect(reload.json().save.version).toBe(2);
+      expect(reload.json().save.profile.mapProgress.map_01.bestStars).toBe(2);
+    });
+
+    it('resolves optimistic version conflicts safely without losing higher stars or waves', async () => {
+      const reg = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: 'SyncHero', password: 'Password123!' },
+      });
+      const { token, user } = reg.json<AuthResponseDTO>();
+
+      // Device A saves initial progress (map_01 = 2★) -> server version becomes 2
+      const baseSave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'device-a',
+        nowIso: '2026-12-01T10:00:00.000Z',
+      });
+      baseSave.profile.mapProgress.map_01.completed = true;
+      baseSave.profile.mapProgress.map_01.bestStars = 2;
+      baseSave.profile.mapProgress.map_01.bestWave = 10;
+      baseSave.profile.mapProgress.map_02.unlocked = true;
+      baseSave.profile.totalStarsEarned = 2;
+
+      const put1 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: baseSave },
+      });
+      const v2Save: SavePayload = put1.json().save;
+      expect(v2Save.version).toBe(2);
+
+      // Device A plays map_02 (3★, wave 11) and pushes -> server version becomes 3
+      const deviceASave: SavePayload = structuredClone(v2Save);
+      deviceASave.updatedAt = '2026-12-01T11:00:00.000Z';
+      deviceASave.profile.mapProgress.map_02.completed = true;
+      deviceASave.profile.mapProgress.map_02.bestStars = 3;
+      deviceASave.profile.mapProgress.map_02.bestWave = 11;
+      deviceASave.profile.mapProgress.map_03.unlocked = true;
+      deviceASave.profile.totalStarsEarned = 5;
+      deviceASave.profile.heroProgress.sir_roland.level = 4;
+      deviceASave.profile.heroProgress.sir_roland.xp = 250;
+
+      const put2 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: deviceASave },
+      });
+      expect(put2.json().conflict).toBe(false);
+      expect(put2.json().save.version).toBe(3);
+
+      // Offline Device B (still on stale version 2!) beats map_01 with 3★ and reaches endless wave 19
+      const deviceBSave: SavePayload = structuredClone(v2Save);
+      deviceBSave.deviceId = 'device-b';
+      deviceBSave.updatedAt = '2026-12-01T12:00:00.000Z';
+      deviceBSave.profile.mapProgress.map_01.bestStars = 3;
+      deviceBSave.profile.mapProgress.map_01.bestScore = 10400;
+      deviceBSave.profile.mapProgress.endless.unlocked = true;
+      deviceBSave.profile.mapProgress.endless.bestWave = 19;
+      deviceBSave.profile.mapProgress.endless.bestScore = 21000;
+      deviceBSave.profile.heroProgress.lyra.level = 3;
+      deviceBSave.profile.heroProgress.lyra.xp = 120;
+
+      const conflictPut = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: deviceBSave },
+      });
+      expect(conflictPut.statusCode).toBe(200);
+      const mergedResp = conflictPut.json();
+      expect(mergedResp.conflict).toBe(true);
+      expect(mergedResp.status).toBe('merged');
+      expect(mergedResp.save.version).toBe(4);
+
+      // Verify neither device's progress was lost
+      const merged: SavePayload = mergedResp.save;
+      expect(merged.profile.mapProgress.map_01.bestStars).toBe(3);
+      expect(merged.profile.mapProgress.map_01.bestScore).toBe(10400);
+      expect(merged.profile.mapProgress.map_02.bestStars).toBe(3);
+      expect(merged.profile.mapProgress.map_02.bestWave).toBe(11);
+      expect(merged.profile.mapProgress.map_03.unlocked).toBe(true);
+      expect(merged.profile.mapProgress.endless.bestWave).toBe(19);
+      expect(merged.profile.totalStarsEarned).toBe(6);
+      expect(merged.profile.heroProgress.sir_roland.level).toBe(4);
+      expect(merged.profile.heroProgress.lyra.level).toBe(3);
+
+      // Stale client with strictly inferior progress gets server_newer + conflict: true
+      const staleInferior = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: v2Save },
+      });
+      expect(staleInferior.statusCode).toBe(200);
+      expect(staleInferior.json().conflict).toBe(true);
+      expect(staleInferior.json().status).toBe('server_newer');
+      expect(staleInferior.json().save.version).toBe(4);
+    });
+  });
+
+  describe('Leaderboard & Anti-Cheat Validation', () => {
+    async function createUser(username: string): Promise<AuthResponseDTO> {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username, password: 'Password123!' },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json<AuthResponseDTO>();
+    }
+
+    it('accepts valid campaign & endless runs, ranks players accurately, and supports difficulty filtering', async () => {
+      const alice = await createUser('AliceArcher');
+      const bob = await createUser('BobBastion');
+      const cara = await createUser('CaraCannon');
+
+      // Submit campaign runs on map_01 (normal)
+      const rAlice = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${alice.token}` },
+        payload: { ...makeValidCampaignRun({ score: 8500, livesRemaining: 16 }), difficulty: 'normal' },
+      });
+      expect(rAlice.statusCode).toBe(200);
+      expect(rAlice.json()).toMatchObject({
+        accepted: true,
+        rank: 1,
+        personalBest: true,
+        starsAwarded: 2,
+      });
+
+      const rBob = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${bob.token}` },
+        payload: { ...makeValidCampaignRun({ score: 9800, livesRemaining: 20 }), difficulty: 'normal' },
+      });
+      expect(rBob.statusCode).toBe(200);
+      expect(rBob.json()).toMatchObject({
+        accepted: true,
+        rank: 1,
+        personalBest: true,
+        starsAwarded: 3,
+      });
+
+      const rCara = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${cara.token}` },
+        payload: { ...makeValidCampaignRun({ score: 9100, livesRemaining: 18 }), difficulty: 'normal' },
+      });
+      expect(rCara.statusCode).toBe(200);
+      expect(rCara.json()).toMatchObject({
+        accepted: true,
+        rank: 2,
+        personalBest: true,
+        starsAwarded: 3,
+      });
+
+      // Lower score by Bob does not downgrade personal best
+      const rBobLower = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${bob.token}` },
+        payload: { ...makeValidCampaignRun({ score: 7000, livesRemaining: 12 }), difficulty: 'normal' },
+      });
+      expect(rBobLower.statusCode).toBe(200);
+      expect(rBobLower.json().personalBest).toBe(false);
+      expect(rBobLower.json().entry.score).toBe(9800);
+
+      // Bob also submits a hard difficulty run
+      const rBobHard = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${bob.token}` },
+        payload: { ...makeValidCampaignRun({ score: 9600, livesRemaining: 19 }), difficulty: 'hard' },
+      });
+      expect(rBobHard.statusCode).toBe(200);
+
+      // Query map_01 leaderboard (normal) as Alice
+      const lbNormal = await app.inject({
+        method: 'GET',
+        url: '/api/leaderboard/map_01?difficulty=normal',
+        headers: { authorization: `Bearer ${alice.token}` },
+      });
+      expect(lbNormal.statusCode).toBe(200);
+      const lbBody = lbNormal.json<LeaderboardResponseDTO>();
+      expect(lbBody.totalEntries).toBe(3);
+      expect(lbBody.entries.map((e) => [e.rank, e.username, e.score])).toEqual([
+        [1, 'BobBastion', 9800],
+        [2, 'CaraCannon', 9100],
+        [3, 'AliceArcher', 8500],
+      ]);
+      expect(lbBody.playerEntry).toMatchObject({
+        rank: 3,
+        username: 'AliceArcher',
+        score: 8500,
+      });
+
+      // Query map_01 leaderboard (hard)
+      const lbHard = await app.inject({
+        method: 'GET',
+        url: '/api/leaderboard/map_01?difficulty=hard',
+      });
+      expect(lbHard.statusCode).toBe(200);
+      expect(lbHard.json().entries).toHaveLength(1);
+      expect(lbHard.json().entries[0].username).toBe('BobBastion');
+      expect(lbHard.json().playerEntry).toBeNull();
+
+      // Valid endless run accepted & awarded 3 stars for >= 20 waves
+      const endlessRes = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${alice.token}` },
+        payload: makeValidEndlessRun(),
+      });
+      expect(endlessRes.statusCode).toBe(200);
+      expect(endlessRes.json()).toMatchObject({
+        accepted: true,
+        rank: 1,
+        starsAwarded: 3,
+      });
+      expect(endlessRes.json().entry.mapId).toBe('endless');
+      expect(endlessRes.json().entry.wavesCleared).toBe(22);
+    });
+
+    it('rejects cheated/impossible runs with HTTP 422 and never persists them', async () => {
+      const cheater = await createUser('CheaterMcGee');
+
+      const tamperedCases: Array<{ name: string; payload: SubmitRunRequestDTO }> = [
+        {
+          name: 'impossible score',
+          payload: makeValidCampaignRun({ score: 9_999_999 }),
+        },
+        {
+          name: 'impossible gold earned',
+          payload: makeValidCampaignRun({ goldEarned: 500_000 }),
+        },
+        {
+          name: 'impossibly short duration',
+          payload: makeValidCampaignRun({ durationSeconds: 4 }),
+        },
+        {
+          name: 'impossible enemies defeated',
+          payload: makeValidCampaignRun({ enemiesDefeated: 50_000 }),
+        },
+        {
+          name: 'fake campaign victory before final wave',
+          payload: makeValidCampaignRun({ victory: true, wavesCleared: 3 }),
+        },
+        {
+          name: 'lives exceeding map startingLives',
+          payload: makeValidCampaignRun({ livesRemaining: 99 }),
+        },
+        {
+          name: 'negative score',
+          payload: makeValidCampaignRun({ score: -500 }),
+        },
+      ];
+
+      for (const tc of tamperedCases) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/leaderboard/submit',
+          headers: { authorization: `Bearer ${cheater.token}` },
+          payload: tc.payload,
+        });
+
+        expect(res.statusCode, `Case "${tc.name}" should be 422`).toBe(422);
+        const body = res.json();
+        expect(body.accepted).toBe(false);
+        expect(body.error).toBe('RUN_VALIDATION_FAILED');
+        expect(typeof body.reason).toBe('string');
+        expect(body.reason.length).toBeGreaterThan(5);
+      }
+
+      // Confirm none of the rejected runs entered the leaderboard
+      const lb = await app.inject({ method: 'GET', url: '/api/leaderboard/map_01' });
+      expect(lb.statusCode).toBe(200);
+      expect(lb.json().entries).toHaveLength(0);
+    });
+  });
+
+  describe('Remote Balance Config', () => {
+    it('GET /api/config/remote returns live balance multipliers and reflects DB overrides', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/config/remote' });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.configVersion).toBe('1.0.0');
+      expect(body.maintenanceMode).toBe(false);
+      expect(body.featureFlags).toEqual({
+        endlessModeEnabled: true,
+        cloudSyncEnabled: true,
+        leaderboardEnabled: true,
+      });
+      expect(body.balanceOverrides).toEqual({
+        goldMultiplier: 1.0,
+        enemyHpMultiplier: 1.0,
+      });
+      expect(body.config).toEqual({
+        configVersion: '1.0.0',
+        maintenanceMode: false,
+        minClientVersion: '1.0.0',
+        dailyChallengeMapId: 'map_01',
+        featureFlags: {
+          endlessModeEnabled: true,
+          cloudSyncEnabled: true,
+          leaderboardEnabled: true,
+        },
+        balanceOverrides: {
+          goldMultiplier: 1.0,
+          enemyHpMultiplier: 1.0,
+        },
+      });
+
+      // Simulate a live balance patch in SQLite without restarting the server
+      const updatedConfig = {
+        ...body.config,
+        configVersion: '1.0.1-hotfix',
+        dailyChallengeMapId: 'map_03',
+        balanceOverrides: {
+          goldMultiplier: 1.15,
+          enemyHpMultiplier: 0.9,
+        },
+      };
+      app.db
+        .prepare('UPDATE remote_config SET version = 2, config_json = ?, updated_at = ? WHERE id = 1')
+        .run(JSON.stringify(updatedConfig), new Date().toISOString());
+
+      const hotfixRes = await app.inject({ method: 'GET', url: '/api/config/remote' });
+      expect(hotfixRes.statusCode).toBe(200);
+      expect(hotfixRes.json().version).toBe(2);
+      expect(hotfixRes.json().configVersion).toBe('1.0.1-hotfix');
+      expect(hotfixRes.json().balanceOverrides).toEqual({
+        goldMultiplier: 1.15,
+        enemyHpMultiplier: 0.9,
+      });
+    });
+  });
+
+  describe('Security, Rate Limiting & SQLite WAL Persistence', () => {
+    it('supports upgrading a guest account via Bearer JWT without passing deviceId', async () => {
+      const guestRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/guest',
+        payload: { deviceId: 'bearer-upgrade-device' },
+      });
+      const guest = guestRes.json<AuthResponseDTO>();
+
+      const upgradeRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        headers: { authorization: `Bearer ${guest.token}` },
+        payload: { username: 'JwtUpgradedHero', password: 'Password789!' },
+      });
+      expect(upgradeRes.statusCode).toBe(201);
+      const upgraded = upgradeRes.json<AuthResponseDTO>();
+      expect(upgraded.user.id).toBe(guest.user.id);
+      expect(upgraded.user.isGuest).toBe(false);
+      expect(upgraded.user.username).toBe('JwtUpgradedHero');
+    });
+
+    it('enforces @fastify/rate-limit with structured 429 ApiErrorDTO', async () => {
+      const limitedApp = await buildApp({
+        dbPath: ':memory:',
+        logger: false,
+        rateLimitMax: 2,
+      });
+
+      try {
+        expect((await limitedApp.inject({ method: 'GET', url: '/api/health' })).statusCode).toBe(200);
+        expect((await limitedApp.inject({ method: 'GET', url: '/api/health' })).statusCode).toBe(200);
+        const third = await limitedApp.inject({ method: 'GET', url: '/api/health' });
+        expect(third.statusCode).toBe(429);
+        expect(third.json()).toMatchObject({
+          error: 'TOO_MANY_REQUESTS',
+          statusCode: 429,
+        });
+      } finally {
+        await limitedApp.close();
+      }
+    });
+
+    it('persists SQLite data in WAL mode across server restarts', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-td-server-'));
+      const dbPath = path.join(tmpDir, 'test.sqlite');
+
+      try {
+        const app1 = await buildApp({ dbPath, logger: false, bcryptRounds: 4 });
+        const journalMode = app1.db.pragma('journal_mode', { simple: true });
+        expect(String(journalMode).toLowerCase()).toBe('wal');
+
+        const reg = await app1.inject({
+          method: 'POST',
+          url: '/api/auth/register',
+          payload: { username: 'PersistentKnight', password: 'Password123!' },
+        });
+        expect(reg.statusCode).toBe(201);
+        await app1.close();
+
+        const app2 = await buildApp({ dbPath, logger: false, bcryptRounds: 4 });
+        const login = await app2.inject({
+          method: 'POST',
+          url: '/api/auth/login',
+          payload: { username: 'PersistentKnight', password: 'Password123!' },
+        });
+        expect(login.statusCode).toBe(200);
+        expect(login.json<AuthResponseDTO>().user.username).toBe('PersistentKnight');
+        await app2.close();
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+  });
+});

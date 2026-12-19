@@ -1,0 +1,180 @@
+import type { MapDefinition } from '../../types/map.js';
+
+export const MAP_03: MapDefinition = {
+  id: 'map_03',
+  order: 3,
+  name: 'Frostpeak Pass',
+  subtitle: 'Switchbacks of the Frozen Ridge',
+  biome: 'frostpeak_pass',
+  isEndless: false,
+  difficulty: 3,
+  width: 1280,
+  height: 720,
+  backgroundKey: 'map.map_03',
+  startingGold: 330,
+  startingLives: 20,
+  heroSpawn: { x: 980, y: 480 },
+  unlockAfter: 'map_02',
+  paths: [
+    {
+      id: 'switchback',
+      waypoints: [
+        { x: 0, y: 160 },
+        { x: 470, y: 160 },
+        { x: 470, y: 350 },
+        { x: 180, y: 350 },
+        { x: 180, y: 545 },
+        { x: 960, y: 545 },
+        { x: 1080, y: 360 },
+        { x: 1280, y: 360 },
+      ],
+    },
+    {
+      id: 'ridge',
+      waypoints: [
+        { x: 0, y: 160 },
+        { x: 890, y: 160 },
+        { x: 1080, y: 360 },
+        { x: 1280, y: 360 },
+      ],
+    },
+  ],
+  buildSlots: [
+    { id: 'm3_s1', x: 255, y: 255 },
+    { id: 'm3_s2', x: 375, y: 255 },
+    { id: 'm3_s3', x: 345, y: 445 },
+    { id: 'm3_s4', x: 565, y: 260 },
+    { id: 'm3_s5', x: 575, y: 445 },
+    { id: 'm3_s6', x: 700, y: 260 },
+    { id: 'm3_s7', x: 740, y: 445 },
+    { id: 'm3_s8', x: 865, y: 260 },
+    { id: 'm3_s9', x: 910, y: 435 },
+    { id: 'm3_s10', x: 1125, y: 250 },
+    { id: 'm3_s11', x: 1125, y: 465 },
+  ],
+  waves: [
+    {
+      waveNumber: 1,
+      announcement: 'Watch the high ridge — swift foes may take the upper trail!',
+      earlyCallBonus: 20,
+      prepTime: 10,
+      groups: [
+        { enemyId: 'goblin', count: 12, interval: 0.85, delay: 0, pathId: 'switchback' },
+        { enemyId: 'wolf', count: 5, interval: 1.0, delay: 5, pathId: 'ridge' },
+      ],
+    },
+    {
+      waveNumber: 2,
+      earlyCallBonus: 25,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'orc_knight', count: 5, interval: 1.6, delay: 0, pathId: 'switchback' },
+        { enemyId: 'dark_acolyte', count: 6, interval: 1.2, delay: 3, pathId: 'ridge' },
+      ],
+    },
+    {
+      waveNumber: 3,
+      earlyCallBonus: 30,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'harpy', count: 9, interval: 0.9, delay: 0, pathId: 'ridge' },
+        { enemyId: 'wolf', count: 10, interval: 0.7, delay: 2, pathId: 'switchback' },
+      ],
+    },
+    {
+      waveNumber: 4,
+      announcement: 'Phantom Wraiths glide past melee blockers — melt them with physical firepower!',
+      earlyCallBonus: 30,
+      prepTime: 13,
+      groups: [
+        { enemyId: 'wraith', count: 7, interval: 1.2, delay: 0, pathId: 'ridge' },
+        { enemyId: 'orc_knight', count: 6, interval: 1.5, delay: 2, pathId: 'switchback' },
+      ],
+    },
+    {
+      waveNumber: 5,
+      earlyCallBonus: 35,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'golem', count: 2, interval: 4.5, delay: 0, pathId: 'switchback' },
+        { enemyId: 'shaman', count: 3, interval: 2.3, delay: 2, pathId: 'switchback' },
+        { enemyId: 'harpy', count: 8, interval: 0.9, delay: 5, pathId: 'ridge' },
+      ],
+    },
+    {
+      waveNumber: 6,
+      earlyCallBonus: 40,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'wyvern', count: 3, interval: 2.8, delay: 0, pathId: 'ridge' },
+        { enemyId: 'dark_acolyte', count: 10, interval: 1.0, delay: 2, pathId: 'switchback' },
+        { enemyId: 'wolf', count: 12, interval: 0.55, delay: 7, pathId: 'ridge' },
+      ],
+    },
+    {
+      waveNumber: 7,
+      earlyCallBonus: 40,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'orc_knight', count: 10, interval: 1.1, delay: 0, pathId: 'switchback' },
+        { enemyId: 'wraith', count: 8, interval: 1.0, delay: 3, pathId: 'ridge' },
+        { enemyId: 'shaman', count: 3, interval: 2.2, delay: 4, pathId: 'switchback' },
+      ],
+    },
+    {
+      waveNumber: 8,
+      earlyCallBonus: 45,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'golem', count: 3, interval: 3.8, delay: 0, pathId: 'switchback' },
+        { enemyId: 'wyvern', count: 4, interval: 2.5, delay: 3, pathId: 'ridge' },
+        { enemyId: 'goblin', count: 20, interval: 0.4, delay: 5, pathId: 'ridge' },
+      ],
+    },
+    {
+      waveNumber: 9,
+      announcement: 'Dread Necromancers raise reinforcements along the pass!',
+      earlyCallBonus: 50,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'necromancer', count: 3, interval: 3.5, delay: 0, pathId: 'switchback' },
+        { enemyId: 'orc_knight', count: 8, interval: 1.2, delay: 2, pathId: 'switchback' },
+        { enemyId: 'wraith', count: 9, interval: 1.0, delay: 4, pathId: 'ridge' },
+      ],
+    },
+    {
+      waveNumber: 10,
+      earlyCallBonus: 50,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'wyvern', count: 5, interval: 2.2, delay: 0, pathId: 'ridge' },
+        { enemyId: 'harpy', count: 12, interval: 0.7, delay: 2, pathId: 'ridge' },
+        { enemyId: 'golem', count: 3, interval: 3.5, delay: 3, pathId: 'switchback' },
+      ],
+    },
+    {
+      waveNumber: 11,
+      earlyCallBonus: 55,
+      prepTime: 16,
+      groups: [
+        { enemyId: 'necromancer', count: 4, interval: 3.0, delay: 0, pathId: 'switchback' },
+        { enemyId: 'shaman', count: 4, interval: 2.2, delay: 2, pathId: 'switchback' },
+        { enemyId: 'golem', count: 4, interval: 3.2, delay: 3, pathId: 'switchback' },
+        { enemyId: 'wraith', count: 10, interval: 0.9, delay: 6, pathId: 'ridge' },
+      ],
+    },
+    {
+      waveNumber: 12,
+      announcement: 'Frostpeak Avalanche — Hold the Alpine Gate!',
+      earlyCallBonus: 65,
+      prepTime: 16,
+      groups: [
+        { enemyId: 'golem', count: 5, interval: 3.0, delay: 0, pathId: 'switchback' },
+        { enemyId: 'necromancer', count: 4, interval: 3.0, delay: 2, pathId: 'switchback' },
+        { enemyId: 'wyvern', count: 6, interval: 2.0, delay: 3, pathId: 'ridge' },
+        { enemyId: 'wraith', count: 10, interval: 0.85, delay: 7, pathId: 'ridge' },
+        { enemyId: 'shaman', count: 4, interval: 2.0, delay: 4, pathId: 'switchback' },
+      ],
+    },
+  ],
+};

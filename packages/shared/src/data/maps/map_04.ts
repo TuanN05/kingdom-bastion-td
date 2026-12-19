@@ -1,0 +1,190 @@
+import type { MapDefinition } from '../../types/map.js';
+
+export const MAP_04: MapDefinition = {
+  id: 'map_04',
+  order: 4,
+  name: 'Ashen Caldera',
+  subtitle: 'Crucible of Molten Stone',
+  biome: 'ashen_caldera',
+  isEndless: false,
+  difficulty: 4,
+  width: 1280,
+  height: 720,
+  backgroundKey: 'map.map_04',
+  startingGold: 360,
+  startingLives: 20,
+  heroSpawn: { x: 990, y: 360 },
+  unlockAfter: 'map_03',
+  paths: [
+    {
+      id: 'upper_rim',
+      waypoints: [
+        { x: 0, y: 360 },
+        { x: 240, y: 360 },
+        { x: 400, y: 165 },
+        { x: 820, y: 165 },
+        { x: 960, y: 360 },
+        { x: 1280, y: 360 },
+      ],
+    },
+    {
+      id: 'lower_rim',
+      waypoints: [
+        { x: 0, y: 360 },
+        { x: 240, y: 360 },
+        { x: 400, y: 555 },
+        { x: 820, y: 555 },
+        { x: 960, y: 360 },
+        { x: 1280, y: 360 },
+      ],
+    },
+  ],
+  buildSlots: [
+    { id: 'm4_s1', x: 140, y: 265 },
+    { id: 'm4_s2', x: 140, y: 455 },
+    { id: 'm4_s3', x: 350, y: 360 },
+    { id: 'm4_s4', x: 495, y: 260 },
+    { id: 'm4_s5', x: 495, y: 460 },
+    { id: 'm4_s6', x: 615, y: 95 },
+    { id: 'm4_s7', x: 615, y: 620 },
+    { id: 'm4_s8', x: 735, y: 260 },
+    { id: 'm4_s9', x: 735, y: 460 },
+    { id: 'm4_s10', x: 870, y: 360 },
+    { id: 'm4_s11', x: 1095, y: 265 },
+    { id: 'm4_s12', x: 1095, y: 455 },
+  ],
+  waves: [
+    {
+      waveNumber: 1,
+      announcement: 'The caldera splits the horde around the central obsidian isle!',
+      earlyCallBonus: 25,
+      prepTime: 10,
+      groups: [
+        { enemyId: 'goblin', count: 12, interval: 0.7, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'wolf', count: 8, interval: 0.8, delay: 1, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 2,
+      earlyCallBonus: 30,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'orc_knight', count: 6, interval: 1.5, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'dark_acolyte', count: 8, interval: 1.1, delay: 1, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 3,
+      earlyCallBonus: 30,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'harpy', count: 10, interval: 0.85, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'wraith', count: 7, interval: 1.2, delay: 2, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 4,
+      earlyCallBonus: 35,
+      prepTime: 13,
+      groups: [
+        { enemyId: 'golem', count: 2, interval: 4.0, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'shaman', count: 3, interval: 2.2, delay: 2, pathId: 'upper_rim' },
+        { enemyId: 'orc_knight', count: 7, interval: 1.3, delay: 1, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 5,
+      earlyCallBonus: 40,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'necromancer', count: 3, interval: 3.2, delay: 0, pathId: 'lower_rim' },
+        { enemyId: 'wolf', count: 14, interval: 0.55, delay: 2, pathId: 'upper_rim' },
+        { enemyId: 'dark_acolyte', count: 8, interval: 1.0, delay: 4, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 6,
+      earlyCallBonus: 40,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'wyvern', count: 4, interval: 2.5, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'wyvern', count: 3, interval: 2.8, delay: 1.5, pathId: 'lower_rim' },
+        { enemyId: 'harpy', count: 10, interval: 0.8, delay: 4, pathId: 'upper_rim' },
+      ],
+    },
+    {
+      waveNumber: 7,
+      earlyCallBonus: 45,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'golem', count: 3, interval: 3.5, delay: 0, pathId: 'lower_rim' },
+        { enemyId: 'wraith', count: 10, interval: 0.9, delay: 1, pathId: 'upper_rim' },
+        { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 8,
+      earlyCallBonus: 50,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'necromancer', count: 4, interval: 2.8, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'orc_knight', count: 10, interval: 1.0, delay: 1, pathId: 'lower_rim' },
+        { enemyId: 'dark_acolyte', count: 12, interval: 0.9, delay: 3, pathId: 'upper_rim' },
+      ],
+    },
+    {
+      waveNumber: 9,
+      earlyCallBonus: 50,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'golem', count: 3, interval: 3.5, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'golem', count: 3, interval: 3.5, delay: 1, pathId: 'lower_rim' },
+        { enemyId: 'wyvern', count: 5, interval: 2.2, delay: 4, pathId: 'upper_rim' },
+      ],
+    },
+    {
+      waveNumber: 10,
+      earlyCallBonus: 55,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'wraith', count: 12, interval: 0.8, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'wraith', count: 12, interval: 0.8, delay: 1, pathId: 'lower_rim' },
+        { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'upper_rim' },
+      ],
+    },
+    {
+      waveNumber: 11,
+      earlyCallBonus: 60,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'necromancer', count: 5, interval: 2.6, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'necromancer', count: 4, interval: 2.8, delay: 1.5, pathId: 'lower_rim' },
+        { enemyId: 'golem', count: 4, interval: 3.0, delay: 3, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 12,
+      earlyCallBonus: 65,
+      prepTime: 16,
+      groups: [
+        { enemyId: 'wyvern', count: 6, interval: 1.9, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'wyvern', count: 6, interval: 1.9, delay: 1, pathId: 'lower_rim' },
+        { enemyId: 'orc_knight', count: 12, interval: 0.9, delay: 2, pathId: 'upper_rim' },
+        { enemyId: 'shaman', count: 5, interval: 1.8, delay: 4, pathId: 'lower_rim' },
+      ],
+    },
+    {
+      waveNumber: 13,
+      announcement: 'Caldera Eruption — Survive the Volcanic Vanguard!',
+      earlyCallBonus: 75,
+      prepTime: 16,
+      groups: [
+        { enemyId: 'golem', count: 5, interval: 2.8, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'golem', count: 5, interval: 2.8, delay: 1, pathId: 'lower_rim' },
+        { enemyId: 'necromancer', count: 5, interval: 2.5, delay: 2, pathId: 'upper_rim' },
+        { enemyId: 'wyvern', count: 6, interval: 2.0, delay: 4, pathId: 'lower_rim' },
+        { enemyId: 'wraith', count: 12, interval: 0.8, delay: 6, pathId: 'upper_rim' },
+      ],
+    },
+  ],
+};

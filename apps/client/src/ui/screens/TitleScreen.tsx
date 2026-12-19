@@ -1,0 +1,199 @@
+import React, { useState } from 'react';
+import {
+  Crown,
+  Infinity as InfinityIcon,
+  Settings,
+  Shield,
+  Sparkles,
+  Swords,
+  Trophy,
+  User,
+} from 'lucide-react';
+import { useAuthStore, useProfileStore } from '../../state';
+import { haptics } from '../../platform';
+import { SyncBadge } from '../components';
+
+interface TitleScreenProps {
+  onPlayCampaign: () => void;
+  onPlayEndless: () => void;
+  onOpenTechTree: () => void;
+  onOpenLeaderboard: () => void;
+  onOpenSettings: () => void;
+  onOpenAccount: () => void;
+}
+
+export const TitleScreen: React.FC<TitleScreenProps> = ({
+  onPlayCampaign,
+  onPlayEndless,
+  onOpenTechTree,
+  onOpenLeaderboard,
+  onOpenSettings,
+  onOpenAccount,
+}) => {
+  const [bgFailed, setBgFailed] = useState(false);
+  const save = useProfileStore((s) => s.save);
+  const availableStars = useProfileStore((s) => s.getAvailableStars());
+  const user = useAuthStore((s) => s.user);
+  const displayName = user?.username ?? save.profile.username;
+
+  return (
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#120e0a]">
+      {/* Background Splash Art + Rich Medieval Gradient Fallback */}
+      {!bgFailed ? (
+        <img
+          src="/assets/ui/title_bg.png"
+          alt="Kingdom Bastion Citadel"
+          onError={() => setBgFailed(true)}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-70 scale-[1.01]"
+        />
+      ) : (
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 28%, rgba(217,119,6,0.38) 0%, rgba(71,35,12,0.52) 38%, rgba(18,14,10,0.98) 78%)',
+          }}
+        />
+      )}
+
+      {/* Atmospheric Dark Vignette */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(12,9,6,0.72) 0%, rgba(18,14,10,0.45) 45%, rgba(12,9,6,0.92) 100%)',
+        }}
+      />
+
+      {/* Top Account / Sync Bar */}
+      <header className="relative z-10 flex items-center justify-between gap-2 px-4 pt-3 safe-top safe-left safe-right">
+        <button
+          type="button"
+          onClick={() => {
+            haptics.impactLight();
+            onOpenAccount();
+          }}
+          className="kb-hud-pill flex min-h-[42px] items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold text-amber-100 transition hover:border-amber-300"
+        >
+          <User className="h-4 w-4 text-amber-400" />
+          <span className="max-w-[140px] truncate">{displayName}</span>
+          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] text-amber-300">
+            ★ {save.profile.totalStarsEarned}
+          </span>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <SyncBadge onClick={onOpenSettings} />
+          <button
+            type="button"
+            onClick={() => {
+              haptics.impactLight();
+              onOpenSettings();
+            }}
+            className="kb-hud-pill flex h-11 w-11 items-center justify-center rounded-xl text-amber-200 transition hover:border-amber-300"
+            aria-label="Open Settings"
+          >
+            <Settings className="h-5 w-5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Center Crest & Navigation */}
+      <main className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center px-4 py-2 text-center">
+        {/* Animated Medieval Logo */}
+        <div className="animate-kb-float mb-4 sm:mb-6">
+          <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-amber-300/80 bg-gradient-to-b from-amber-500/35 to-stone-950/90 shadow-[0_0_24px_rgba(245,158,11,0.45)] sm:h-16 sm:w-16">
+            <Crown className="h-7 w-7 text-amber-300 sm:h-9 sm:w-9" />
+          </div>
+          <h1 className="font-display text-3xl font-black uppercase tracking-wider text-amber-100 drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)] sm:text-5xl">
+            <span className="bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 bg-clip-text text-transparent">
+              Kingdom Bastion
+            </span>{' '}
+            <span className="text-amber-400">TD</span>
+          </h1>
+          <p className="mt-1 hidden sm:block text-xs font-semibold uppercase tracking-[0.26em] text-amber-200/80">
+            Hold the Realm · Command Heroes · Master Four Towers
+          </p>
+        </div>
+
+        {/* Action Buttons — Responsive Grid so Android 844x390 never clips */}
+        <div className="w-full max-w-lg space-y-2.5 sm:space-y-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                haptics.impactMedium();
+                onPlayCampaign();
+              }}
+              className="kb-btn-gold flex min-h-[50px] items-center justify-center gap-2.5 rounded-2xl px-6 py-3 font-display text-sm font-black uppercase tracking-wider sm:text-base"
+            >
+              <Swords className="h-5 w-5" />
+              Play Campaign
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                haptics.impactMedium();
+                onPlayEndless();
+              }}
+              className="kb-btn-crimson flex min-h-[50px] items-center justify-center gap-2.5 rounded-2xl px-6 py-3 font-display text-sm font-black uppercase tracking-wider sm:text-base"
+            >
+              <InfinityIcon className="h-5 w-5" />
+              Endless Siege
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                haptics.impactLight();
+                onOpenTechTree();
+              }}
+              className="kb-btn-stone relative flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold sm:text-sm"
+            >
+              <Sparkles className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>Tech Tree</span>
+              {availableStars > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border border-amber-200 bg-amber-500 px-1 font-mono text-[10px] font-black text-stone-950 shadow">
+                  {availableStars}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                haptics.impactLight();
+                onOpenLeaderboard();
+              }}
+              className="kb-btn-stone flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold sm:text-sm"
+            >
+              <Trophy className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>Ranks</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                haptics.impactLight();
+                onOpenSettings();
+              }}
+              className="kb-btn-stone flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold sm:text-sm"
+            >
+              <Shield className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>Settings</span>
+            </button>
+          </div>
+        </div>
+      </main>
+
+      {/* Subtle Footer */}
+      <footer className="relative z-10 flex items-center justify-between px-4 pb-2 text-[11px] text-amber-200/55 safe-bottom safe-left safe-right">
+        <span>Offline-First · PC & Android</span>
+        <span>v1.0.0 · Kingdom Bastion</span>
+      </footer>
+    </div>
+  );
+};

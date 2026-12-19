@@ -1,0 +1,45 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "com.kingdombastion.td",
+  "productName": "Kingdom Bastion TD",
+  "copyright": "Copyright © 2026 Kingdom Bastion TD",
+  "asar": true,
+  "compression": "normal",
+  "directories": {
+    "output": "release/pc",
+    "buildResources": "electron/resources"
+  },
+  "extraMetadata": {
+    "main": "electron/main.cjs"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/main.cjs",
+    "electron/preload.cjs",
+    "!dist/**/*.map"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "artifactName": "Kingdom-Bastion-TD-${version}-${arch}-${target}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Kingdom Bastion TD"
+  },
+  "portable": {
+    "artifactName": "Kingdom-Bastion-TD-${version}-${arch}-Portable.${ext}"
+  }
+}

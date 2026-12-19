@@ -1,0 +1,381 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BASE_TOWER_IDS,
+  CAMPAIGN_MAPS,
+  ENEMIES,
+  ENEMY_LIST,
+  HEROES,
+  HERO_LIST,
+  HUD_BOTTOM_SAFE_MARGIN,
+  HUD_TOP_SAFE_MARGIN,
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
+  MAPS,
+  MAP_LIST,
+  SELL_REFUND_RATIO,
+  SPELLS,
+  TECH_BRANCHES,
+  TECH_NODE_LIST,
+  TECH_TREE,
+  TOWERS,
+  TOWER_LIST,
+  calculateDamage,
+  calculateDotTickDamage,
+  calculateEarlyCallBonus,
+  calculateSellRefund,
+  calculateSlowedSpeed,
+  calculateSpentStars,
+  calculateSplashMultiplier,
+  calculateStarRating,
+  canUnlockTechNode,
+  computeTechModifiers,
+  createDefaultSavePayload,
+  generateEndlessWave,
+  getBattleStartingGold,
+  getEffectiveTowerCost,
+  getEndlessEnemyHpMultiplier,
+  getTowerTotalInvestedCost,
+  rollCritical,
+  validateSubmittedRun,
+  type MapDefinition,
+  type TechNodeId,
+  type Vec2,
+} from '../index.js';
+
+function pointToSegmentDist(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function minRoadDistance(p: Vec2, map: MapDefinition): number {
+  let minD = Infinity;
+  for (const path of map.paths) {
+    for (let i = 0; i < path.waypoints.length - 1; i++) {
+      minD = Math.min(minD, pointToSegmentDist(p, path.waypoints[i], path.waypoints[i + 1]));
+    }
+  }
+  return minD;
+}
+
+describe('Combat & Damage Formulas', () => {
+  it('applies physical armor reduction and ignores magic resistance for physical damage', () => {
+    const res = calculateDamage({
+      baseDamage: 100,
+      damageType: 'physical',
+      targetArmor: 0.5,
+      targetMagicResist: 0.8,
+    });
+    expect(res.finalDamage).toBe(50);
+    expect(res.mitigatedFraction).toBe(0.5);
+  });
+
+  it('applies magic resistance and ignores physical armor for magic damage', () => {
+    const res = calculateDamage({
+      baseDamage: 100,
+      damageType: 'magic',
+      targetArmor: 0.75,
+      targetMagicResist: 0.35,
+    });
+    expect(res.finalDamage).toBe(65);
+    expect(res.mitigatedFraction).toBe(0.35);
+  });
+
+  it('bypasses all resistances for true damage', () => {
+    const res = calculateDamage({
+      baseDamage: 80,
+      damageType: 'true',
+      targetArmor: 0.8,
+      targetMagicResist: 0.8,
+    });
+    expect(res.finalDamage).toBe(80);
+    expect(res.mitigatedFraction).toBe(0);
+  });
+
+  it('supports armor pierce and critical multipliers', () => {
+    const res = calculateDamage({
+      baseDamage: 50,
+      damageType: 'physical',
+      targetArmor: 0.6,
+      targetMagicResist: 0,
+      armorPierce: 0.5, // effective armor = 0.3
+      isCrit: true,
+      critMultiplier: 2.0,
+    });
+    // 50 * 2.0 * (1 - 0.3) = 70
+    expect(res.finalDamage).toBe(70);
+    expect(res.isCrit).toBe(true);
+    expect(rollCritical(0.25, 0.24)).toBe(true);
+    expect(rollCritical(0.25, 0.25)).toBe(false);
+  });
+
+  it('calculates poison (true) and burn (magic) DoTs, slow caps, and splash falloff', () => {
+    expect(calculateDotTickDamage({ dps: 20, deltaSeconds: 0.5, kind: 'poison', targetMagicResist: 0.7 })).toBe(10);
+    expect(calculateDotTickDamage({ dps: 20, deltaSeconds: 0.5, kind: 'burn', targetMagicResist: 0.5 })).toBe(5);
+    expect(calculateSlowedSpeed(100, 0.4)).toBe(60);
+    expect(calculateSlowedSpeed(100, 0.95)).toBe(25); // capped at 75% slow
+    expect(calculateSplashMultiplier(0, 100)).toBe(1);
+    expect(calculateSplashMultiplier(100, 100)).toBe(0.5);
+    expect(calculateSplashMultiplier(101, 100)).toBe(0);
+  });
+});
+
+describe('Economy & Tech Tree Formulas', () => {
+  it('computes cumulative tower invested cost and 75% sell refund', () => {
+    // archer_1 (70) + archer_2 (110) + archer_3 (160) + archer_4a (230) = 570
+    const invested = getTowerTotalInvestedCost('archer_4a');
+    expect(invested).toBe(570);
+    expect(SELL_REFUND_RATIO).toBe(0.75);
+    expect(calculateSellRefund(invested)).toBe(Math.floor(570 * 0.75));
+  });
+
+  it('applies mage cost discount when mage_t3 tech node is unlocked', () => {
+    const baseMageCost = getEffectiveTowerCost('mage_1', []);
+    const discountedMageCost = getEffectiveTowerCost('mage_1', ['mage_t1', 'mage_t2', 'mage_t3']);
+    expect(baseMageCost).toBe(100);
+    expect(discountedMageCost).toBe(90);
+    expect(getBattleStartingGold('map_01', ['hero_spells_t3'])).toBe(MAPS.map_01.startingGold + 60);
+  });
+
+  it('calculates early wave call gold bonus proportionally', () => {
+    expect(calculateEarlyCallBonus(30, 10, 10)).toBe(30);
+    expect(calculateEarlyCallBonus(30, 5, 10)).toBe(15);
+    expect(calculateEarlyCallBonus(30, 0, 10)).toBe(0);
+  });
+
+  it('calculates star ratings accurately (3★ >= 18, 2★ >= 10, 1★ >= 1, defeat = 0)', () => {
+    expect(calculateStarRating(20, 20, true)).toBe(3);
+    expect(calculateStarRating(18, 20, true)).toBe(3);
+    expect(calculateStarRating(17, 20, true)).toBe(2);
+    expect(calculateStarRating(10, 20, true)).toBe(2);
+    expect(calculateStarRating(9, 20, true)).toBe(1);
+    expect(calculateStarRating(1, 20, true)).toBe(1);
+    expect(calculateStarRating(0, 20, true)).toBe(0);
+    expect(calculateStarRating(15, 20, false)).toBe(0);
+  });
+
+  it('validates tech tree prerequisites, spending, and modifier aggregation', () => {
+    expect(TECH_NODE_LIST).toHaveLength(15);
+    expect(Object.keys(TECH_BRANCHES)).toHaveLength(5);
+
+    // Cannot unlock tier 2 without tier 1
+    expect(canUnlockTechNode('archer_t2', [], 10)).toBe(false);
+    expect(canUnlockTechNode('archer_t1', [], 1)).toBe(true);
+    expect(canUnlockTechNode('archer_t2', ['archer_t1'], 2)).toBe(false); // needs 1 + 2 = 3 stars total
+    expect(canUnlockTechNode('archer_t2', ['archer_t1'], 3)).toBe(true);
+
+    const unlocked: TechNodeId[] = ['archer_t1', 'archer_t2', 'hero_spells_t2'];
+    expect(calculateSpentStars(unlocked)).toBe(5);
+    const mods = computeTechModifiers(unlocked);
+    expect(mods.archerRangePct).toBeCloseTo(0.1);
+    expect(mods.archerDamagePct).toBeCloseTo(0.12);
+    expect(mods.spellCooldownPct).toBeCloseTo(-0.18);
+  });
+
+  it('creates a valid default SavePayload', () => {
+    const save = createDefaultSavePayload({
+      playerId: 'p_1',
+      username: 'Commander',
+      isGuest: true,
+      deviceId: 'dev_abc',
+      nowIso: '2026-01-01T00:00:00.000Z',
+    });
+    expect(save.version).toBe(1);
+    expect(save.profile.mapProgress.map_01.unlocked).toBe(true);
+    expect(save.profile.mapProgress.map_02.unlocked).toBe(false);
+    expect(save.profile.selectedHeroId).toBe('sir_roland');
+  });
+});
+
+describe('Tower, Enemy, Hero, and Spell Data Integrity', () => {
+  it('defines all 20 towers across 4 lines with consistent parent/upgrade graphs', () => {
+    expect(TOWER_LIST).toHaveLength(20);
+    expect(Object.keys(BASE_TOWER_IDS)).toHaveLength(4);
+
+    for (const tower of TOWER_LIST) {
+      expect(tower.cost).toBeGreaterThan(0);
+      expect(tower.range).toBeGreaterThan(0);
+      if (tower.tier === 1) {
+        expect(tower.parentId).toBeNull();
+      } else {
+        expect(tower.parentId).not.toBeNull();
+        const parent = TOWERS[tower.parentId!];
+        expect(parent).toBeDefined();
+        expect(parent.upgradesTo).toContain(tower.id);
+        expect(parent.tier).toBe(tower.tier - 1);
+      }
+      if (tower.tier === 4) {
+        expect(tower.upgradesTo).toHaveLength(0);
+      }
+      if (tower.baseType === 'barracks') {
+        expect(tower.garrison).toBeDefined();
+        expect(tower.garrison!.unitCount).toBe(3);
+      }
+    }
+  });
+
+  it('defines all 11 enemy archetypes including boss_warlord', () => {
+    expect(ENEMY_LIST).toHaveLength(11);
+    expect(ENEMIES.boss_warlord.traits).toContain('boss');
+    expect(ENEMIES.harpy.traits).toContain('flying');
+    expect(ENEMIES.wyvern.traits).toContain('flying');
+    expect(ENEMIES.shaman.ability?.kind).toBe('heal_allies');
+    expect(ENEMIES.necromancer.ability?.kind).toBe('summon_minions');
+  });
+
+  it('defines both heroes with 10 scaling levels and both spells', () => {
+    expect(HERO_LIST).toHaveLength(2);
+    expect(HEROES.sir_roland.combatStyle).toBe('melee');
+    expect(HEROES.lyra.combatStyle).toBe('ranged');
+    for (const hero of HERO_LIST) {
+      expect(hero.levels).toHaveLength(10);
+      for (let i = 1; i < hero.levels.length; i++) {
+        expect(hero.levels[i].maxHp).toBeGreaterThan(hero.levels[i - 1].maxHp);
+        expect(hero.levels[i].damage).toBeGreaterThan(hero.levels[i - 1].damage);
+      }
+    }
+
+    expect(SPELLS.reinforcements.cooldown).toBe(18);
+    expect(SPELLS.reinforcements.summon?.unitCount).toBe(2);
+    expect(SPELLS.reinforcements.summon?.duration).toBe(15);
+    expect(SPELLS.meteor_strike.cooldown).toBe(45);
+  });
+});
+
+describe('Maps & Endless Generator Integrity', () => {
+  it('has 5 campaign maps + 1 endless map with expected wave counts and boss', () => {
+    expect(MAP_LIST).toHaveLength(6);
+    expect(CAMPAIGN_MAPS).toHaveLength(5);
+    expect(MAPS.map_01.waves).toHaveLength(10);
+    expect(MAPS.map_02.waves).toHaveLength(11);
+    expect(MAPS.map_03.waves).toHaveLength(12);
+    expect(MAPS.map_04.waves).toHaveLength(13);
+    expect(MAPS.map_05.waves).toHaveLength(15);
+
+    const wave15Enemies = MAPS.map_05.waves[14].groups.map((g) => g.enemyId);
+    expect(wave15Enemies).toContain('boss_warlord');
+  });
+
+  it('ensures every map satisfies 1280x720 bounds, HUD margins, slot spacing, and road clearance', () => {
+    const safeMinY = HUD_TOP_SAFE_MARGIN;
+    const safeMaxY = LOGICAL_HEIGHT - HUD_BOTTOM_SAFE_MARGIN;
+
+    for (const map of MAP_LIST) {
+      expect(map.width).toBe(LOGICAL_WIDTH);
+      expect(map.height).toBe(LOGICAL_HEIGHT);
+      expect(map.buildSlots.length).toBeGreaterThanOrEqual(8);
+      expect(map.buildSlots.length).toBeLessThanOrEqual(12);
+
+      const pathIds = new Set(map.paths.map((p) => p.id));
+      for (const path of map.paths) {
+        expect(path.waypoints.length).toBeGreaterThanOrEqual(2);
+        for (const wp of path.waypoints) {
+          expect(wp.x).toBeGreaterThanOrEqual(0);
+          expect(wp.x).toBeLessThanOrEqual(LOGICAL_WIDTH);
+          expect(wp.y).toBeGreaterThanOrEqual(safeMinY);
+          expect(wp.y).toBeLessThanOrEqual(safeMaxY);
+        }
+      }
+
+      for (let i = 0; i < map.buildSlots.length; i++) {
+        const s = map.buildSlots[i];
+        expect(s.y).toBeGreaterThanOrEqual(safeMinY);
+        expect(s.y).toBeLessThanOrEqual(safeMaxY);
+        const roadD = minRoadDistance(s, map);
+        expect(roadD).toBeGreaterThanOrEqual(44);
+        expect(roadD).toBeLessThanOrEqual(170);
+
+        for (let j = i + 1; j < map.buildSlots.length; j++) {
+          const o = map.buildSlots[j];
+          expect(Math.hypot(s.x - o.x, s.y - o.y)).toBeGreaterThanOrEqual(72);
+        }
+      }
+
+      for (const wave of map.waves) {
+        for (const g of wave.groups) {
+          expect(ENEMIES[g.enemyId]).toBeDefined();
+          expect(pathIds.has(g.pathId)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('generates deterministic scaling endless waves with bosses every 10th wave', () => {
+    const w10a = generateEndlessWave(10);
+    const w10b = generateEndlessWave(10);
+    expect(w10a).toEqual(w10b);
+    expect(w10a.groups.some((g) => g.enemyId === 'boss_warlord')).toBe(true);
+    expect(getEndlessEnemyHpMultiplier(1)).toBe(1);
+    expect(getEndlessEnemyHpMultiplier(20)).toBeGreaterThan(getEndlessEnemyHpMultiplier(10));
+  });
+});
+
+describe('Anti-Cheat Run Validator', () => {
+  it('accepts a legitimate campaign victory run and awards accurate stars', () => {
+    const res = validateSubmittedRun({
+      mapId: 'map_01',
+      heroId: 'sir_roland',
+      victory: true,
+      wavesCleared: 10,
+      livesRemaining: 19,
+      score: 9500,
+      enemiesDefeated: 155,
+      goldEarned: 1850,
+      towersBuilt: 9,
+      durationSeconds: 320,
+      clientVersion: '1.0.0',
+    });
+    expect(res.valid).toBe(true);
+    expect(res.starsAwarded).toBe(3);
+  });
+
+  it('rejects tampered scores, impossible durations, and invalid victory states', () => {
+    const tamperedScore = validateSubmittedRun({
+      mapId: 'map_01',
+      heroId: 'lyra',
+      victory: true,
+      wavesCleared: 10,
+      livesRemaining: 20,
+      score: 9_999_999,
+      enemiesDefeated: 150,
+      goldEarned: 1800,
+      towersBuilt: 8,
+      durationSeconds: 300,
+      clientVersion: '1.0.0',
+    });
+    expect(tamperedScore.valid).toBe(false);
+
+    const tooFast = validateSubmittedRun({
+      mapId: 'map_01',
+      heroId: 'sir_roland',
+      victory: true,
+      wavesCleared: 10,
+      livesRemaining: 20,
+      score: 5000,
+      enemiesDefeated: 140,
+      goldEarned: 1500,
+      towersBuilt: 6,
+      durationSeconds: 5,
+      clientVersion: '1.0.0',
+    });
+    expect(tooFast.valid).toBe(false);
+
+    const fakeVictory = validateSubmittedRun({
+      mapId: 'map_01',
+      heroId: 'sir_roland',
+      victory: true,
+      wavesCleared: 3,
+      livesRemaining: 20,
+      score: 1200,
+      enemiesDefeated: 30,
+      goldEarned: 500,
+      towersBuilt: 4,
+      durationSeconds: 80,
+      clientVersion: '1.0.0',
+    });
+    expect(fakeVictory.valid).toBe(false);
+  });
+});

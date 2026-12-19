@@ -1,0 +1,37 @@
+{
+  "id": "/",
+  "name": "Kingdom Bastion TD",
+  "short_name": "Kingdom TD",
+  "description": "2D Stylized Medieval Fantasy Tower Defense for PC & Android",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "landscape",
+  "background_color": "#0f1419",
+  "theme_color": "#121821",
+  "categories": ["games", "strategy"],
+  "icons": [
+    {
+      "src": "/assets/icons/shield.png",
+      "sizes": "64x64",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icons/star.png",
+      "sizes": "64x64",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/assets/ui/title_bg.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Kingdom Bastion TD — Medieval Fantasy Tower Defense"
+    }
+  ]
+}

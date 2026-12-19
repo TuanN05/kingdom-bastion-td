@@ -1,0 +1,216 @@
+import React from 'react';
+import { Flame, Shield, Swords, X } from 'lucide-react';
+import {
+  HEROES,
+  SPELLS,
+  type BattleSnapshot,
+  type SpellId,
+} from '@kingdom-bastion/shared';
+import type { InteractionMode } from '../../game/renderer';
+import { haptics } from '../../platform';
+import { AssetIcon } from '../components';
+
+interface BottomActionBarProps {
+  snapshot: BattleSnapshot;
+  interactionMode: InteractionMode;
+  onToggleMoveHero: () => void;
+  onToggleSpell: (spellId: SpellId) => void;
+  onCancelMode: () => void;
+}
+
+const MODE_LABELS: Record<Exclude<InteractionMode, 'default'>, string> = {
+  move_hero: 'Tap battlefield to move Hero',
+  set_rally: 'Tap road near barracks to set Rally Point',
+  cast_reinforcements: 'Tap road to summon Reinforcements',
+  cast_meteor: 'Tap target area for Meteor Strike',
+};
+
+export const BottomActionBar: React.FC<BottomActionBarProps> = ({
+  snapshot,
+  interactionMode,
+  onToggleMoveHero,
+  onToggleSpell,
+  onCancelMode,
+}) => {
+  const heroDef = HEROES[snapshot.hero.heroId];
+  const heroHpPct =
+    snapshot.hero.maxHp > 0
+      ? Math.max(0, Math.min(100, (snapshot.hero.hp / snapshot.hero.maxHp) * 100))
+      : 0;
+
+  const spellsOrder: Array<{ id: SpellId; hotkey: string; iconPath: string }> = [
+    {
+      id: 'reinforcements',
+      hotkey: 'Q',
+      iconPath: '/assets/icons/reinforcements.png',
+    },
+    {
+      id: 'meteor_strike',
+      hotkey: 'W',
+      iconPath: '/assets/icons/meteor_strike.png',
+    },
+  ];
+
+  return (
+    <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-20 safe-bottom safe-left safe-right">
+      <div className="mx-auto flex max-w-[1440px] items-end justify-between gap-2 px-2 pb-1.5 sm:px-4 sm:pb-2.5">
+        {/* Left: Hero Command Portrait */}
+        <button
+          type="button"
+          onClick={() => {
+            haptics.impactLight();
+            onToggleMoveHero();
+          }}
+          className={`pointer-events-auto kb-hud-pill relative flex min-h-[54px] items-center gap-2.5 rounded-2xl px-2.5 py-1.5 text-left transition sm:min-h-[60px] sm:px-3 ${
+            interactionMode === 'move_hero'
+              ? 'border-amber-300 bg-amber-900/75 ring-2 ring-amber-300/70'
+              : 'hover:border-amber-400'
+          }`}
+          title={`Command ${heroDef.name} (H)`}
+        >
+          <span className="absolute -right-1 -top-1.5 hidden sm:flex h-5 w-5 items-center justify-center rounded-full border border-amber-400/70 bg-stone-950 font-mono text-[10px] font-bold text-amber-300">
+            H
+          </span>
+
+          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-amber-400/50 bg-stone-900">
+            <AssetIcon
+              src={`/assets/units/hero_${heroDef.id}.png`}
+              alt={heroDef.name}
+              className={`h-full w-full object-contain ${
+                !snapshot.hero.alive ? 'grayscale opacity-50' : ''
+              }`}
+              fallback={<Shield className="m-auto h-6 w-6 text-amber-300" />}
+            />
+            {!snapshot.hero.alive && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/65 font-mono text-xs font-extrabold text-red-300">
+                {Math.ceil(snapshot.hero.respawnRemaining)}s
+              </div>
+            )}
+            <span className="absolute bottom-0 right-0 rounded-tl-md bg-stone-950/90 px-1 font-mono text-[9px] font-black text-amber-300">
+              Lv{snapshot.hero.level}
+            </span>
+          </div>
+
+          <div className="min-w-[96px] sm:min-w-[118px]">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="whitespace-nowrap font-display text-xs font-bold text-amber-100 sm:text-sm">
+                {heroDef.id === 'sir_roland' ? 'Sir Roland' : 'Lyra'}
+              </span>
+              <span className="text-[10px] font-semibold text-amber-300/80">
+                {snapshot.hero.alive ? 'Move' : 'Fallen'}
+              </span>
+            </div>
+            {/* HP Bar */}
+            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-stone-950 ring-1 ring-amber-500/30">
+              <div
+                className={`h-full transition-all duration-150 ${
+                  heroHpPct > 40 ? 'bg-emerald-500' : 'bg-red-500'
+                }`}
+                style={{ width: `${snapshot.hero.alive ? heroHpPct : 0}%` }}
+              />
+            </div>
+            <div className="mt-0.5 font-mono text-[10px] text-amber-200/80">
+              {snapshot.hero.alive
+                ? `${Math.ceil(snapshot.hero.hp)} / ${Math.ceil(snapshot.hero.maxHp)}`
+                : `Respawn ${Math.ceil(snapshot.hero.respawnRemaining)}s`}
+            </div>
+          </div>
+        </button>
+
+        {/* Center: Active Targeting Hint Pill */}
+        {interactionMode !== 'default' && (
+          <div className="pointer-events-auto animate-kb-pop flex items-center gap-2 rounded-full border border-amber-300/80 bg-stone-950/92 px-3.5 py-2 text-xs font-bold text-amber-100 shadow-2xl">
+            <span className="truncate max-w-[200px] sm:max-w-none">
+              {MODE_LABELS[interactionMode]}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                haptics.impactLight();
+                onCancelMode();
+              }}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-600/80 text-white hover:bg-red-500"
+              title="Cancel (Esc)"
+              aria-label="Cancel targeting mode"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Right: 2 Active Spell Buttons */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          {spellsOrder.map(({ id, hotkey, iconPath }) => {
+            const def = SPELLS[id];
+            const state = snapshot.spells[id];
+            const ready = state ? state.ready : true;
+            const remaining = state ? state.cooldownRemaining : 0;
+            const total = state && state.cooldownTotal > 0 ? state.cooldownTotal : def.cooldown;
+            const cooldownPct = ready ? 0 : Math.min(100, Math.max(0, (remaining / total) * 100));
+
+            const isActive =
+              (id === 'reinforcements' && interactionMode === 'cast_reinforcements') ||
+              (id === 'meteor_strike' && interactionMode === 'cast_meteor');
+
+            return (
+              <button
+                key={id}
+                type="button"
+                disabled={!ready}
+                onClick={() => {
+                  haptics.impactLight();
+                  onToggleSpell(id);
+                }}
+                className={`relative flex h-[54px] w-[58px] flex-col items-center justify-center overflow-hidden rounded-2xl border-2 transition sm:h-[60px] sm:w-[66px] ${
+                  isActive
+                    ? 'scale-105 border-amber-300 bg-amber-900/85 ring-2 ring-amber-300/70'
+                    : ready
+                      ? 'border-amber-400/75 bg-gradient-to-b from-stone-800/95 to-stone-950/95 hover:border-amber-300 active:scale-95'
+                      : 'border-stone-700 bg-stone-950/90 opacity-85'
+                }`}
+                title={`${def.name} (${hotkey}) — ${def.description}`}
+              >
+                {/* Cooldown Sweep Overlay */}
+                {!ready && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/75 transition-all duration-100"
+                    style={{ height: `${cooldownPct}%` }}
+                  />
+                )}
+
+                <span className="absolute right-1 top-0.5 hidden sm:inline font-mono text-[9px] font-bold text-amber-300/90">
+                  {hotkey}
+                </span>
+
+                <AssetIcon
+                  src={iconPath}
+                  alt={def.name}
+                  className={`relative z-10 h-7 w-7 object-contain sm:h-8 sm:w-8 ${
+                    !ready ? 'opacity-45 grayscale' : ''
+                  }`}
+                  fallback={
+                    id === 'meteor_strike' ? (
+                      <Flame className="relative z-10 h-6 w-6 text-orange-400" />
+                    ) : (
+                      <Swords className="relative z-10 h-6 w-6 text-sky-300" />
+                    )
+                  }
+                />
+
+                <span className="relative z-10 mt-0.5 text-[9px] font-bold leading-none text-amber-100">
+                  {id === 'reinforcements' ? 'Militia' : 'Meteor'}
+                </span>
+
+                {!ready && (
+                  <div className="absolute inset-0 z-20 flex items-center justify-center font-mono text-sm font-black text-amber-200 drop-shadow">
+                    {Math.ceil(remaining)}s
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </footer>
+  );
+};
