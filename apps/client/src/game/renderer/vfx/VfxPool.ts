@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { DamageType, Vec2 } from '@kingdom-bastion/shared';
 import type { RenderGroundZone } from '../../engine';
+import { sheetTextureKey, unitAnimKey } from '../types';
 
 interface FloatingTextItem {
   text: Phaser.GameObjects.Text;
@@ -58,10 +59,26 @@ interface MeteorDropItem {
   trailTimer: number;
 }
 
+interface ExplosionAnimItem {
+  sprite: Phaser.GameObjects.Sprite;
+  active: boolean;
+}
+
+interface DeathAnimItem {
+  sprite: Phaser.GameObjects.Sprite;
+  active: boolean;
+  fadeDelay: number;
+  fadeAge: number;
+  fadeDuration: number;
+  animDone: boolean;
+}
+
 const DEPTH_GROUND_ZONES = 12;
 const DEPTH_RINGS = 18;
+const DEPTH_DEATH_ANIMS = 31;
 const DEPTH_LIGHTNING = 78;
 const DEPTH_PARTICLES = 80;
+const DEPTH_EXPLOSION_ANIMS = 82;
 const DEPTH_METEORS = 84;
 const DEPTH_FLOATING_TEXT = 95;
 
@@ -75,6 +92,8 @@ export class VfxPool {
   private readonly particlePool: ParticleItem[] = [];
   private readonly ringPool: RingItem[] = [];
   private readonly meteorPool: MeteorDropItem[] = [];
+  private readonly explosionPool: ExplosionAnimItem[] = [];
+  private readonly deathPool: DeathAnimItem[] = [];
   private readonly activeBolts: LightningBoltItem[] = [];
 
   private readonly lightningGraphics: Phaser.GameObjects.Graphics;
@@ -169,6 +188,44 @@ export class VfxPool {
         active: false,
         trailTimer: 0,
       });
+    }
+
+    // Pre-allocate animated explosion sprites (16 items) using sheet:vfx.explosion_sheet
+    const explosionTex = scene.textures.exists(sheetTextureKey('vfx.explosion_sheet'))
+      ? sheetTextureKey('vfx.explosion_sheet')
+      : 'vfx.soft_glow';
+    for (let i = 0; i < 16; i++) {
+      const sprite = scene.add
+        .sprite(0, 0, explosionTex)
+        .setDepth(DEPTH_EXPLOSION_ANIMS)
+        .setVisible(false);
+      const item: ExplosionAnimItem = { sprite, active: false };
+      sprite.on(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+        item.active = false;
+        sprite.setVisible(false);
+      });
+      this.explosionPool.push(item);
+    }
+
+    // Pre-allocate short-lived non-blocking death animation sprites (24 items)
+    for (let i = 0; i < 24; i++) {
+      const sprite = scene.add
+        .sprite(0, 0, 'vfx.circle')
+        .setOrigin(0.5, 0.58)
+        .setDepth(DEPTH_DEATH_ANIMS)
+        .setVisible(false);
+      const item: DeathAnimItem = {
+        sprite,
+        active: false,
+        fadeDelay: 0.12,
+        fadeAge: 0,
+        fadeDuration: 0.35,
+        animDone: false,
+      };
+      sprite.on(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+        item.animDone = true;
+      });
+      this.deathPool.push(item);
     }
   }
 
@@ -368,30 +425,89 @@ export class VfxPool {
   }
 
   public spawnExplosion(x: number, y: number, radius = 64): void {
-    this.spawnRing(x, y, 0xf97316, radius, 0.36, 0.95);
-    this.spawnRing(x, y, 0xfef08a, radius * 0.65, 0.25, 0.9);
+    const explodeAnim = unitAnimKey('vfx.explosion_sheet', 'explode');
+    const explodeTex = sheetTextureKey('vfx.explosion_sheet');
+
+    // Play real 64-frame explosion spritesheet when loaded
+    if (this.scene.anims.exists(explodeAnim) && this.scene.textures.exists(explodeTex)) {
+      const item = this.acquireExplosion();
+      if (item) {
+        item.active = true;
+        const scale = Math.max(1.0, (radius * 2.25) / 64);
+        item.sprite
+          .setTexture(explodeTex)
+          .setPosition(x, y - 6)
+          .setScale(scale)
+          .setRotation((Math.random() - 0.5) * 0.6)
+          .setAlpha(1)
+          .setVisible(true)
+          .play(explodeAnim, false);
+      }
+    }
+
+    this.spawnRing(x, y, 0xf97316, radius, 0.36, 0.9);
+    this.spawnRing(x, y, 0xfef08a, radius * 0.65, 0.25, 0.85);
     this.spawnBurst(x, y, {
-      count: 14,
+      count: 10,
       color: 0xf97316,
       texture: 'vfx.spark',
       speedMin: 60,
       speedMax: 170,
-      scaleStart: 0.6,
+      scaleStart: 0.55,
       scaleEnd: 0.08,
-      duration: 0.42,
+      duration: 0.4,
       gravity: 40,
     });
     this.spawnBurst(x, y, {
-      count: 6,
+      count: 5,
       color: 0x57534e,
       texture: 'vfx.smoke',
       speedMin: 20,
       speedMax: 65,
-      scaleStart: 0.7,
-      scaleEnd: 1.2,
-      duration: 0.55,
+      scaleStart: 0.65,
+      scaleEnd: 1.15,
+      duration: 0.52,
       gravity: -35,
     });
+  }
+
+  /**
+   * Plays a short-lived non-blocking multi-frame death animation at (x, y) and
+   * fades out smoothly after the final frame.
+   */
+  public spawnUnitDeath(
+    assetKey: string,
+    x: number,
+    y: number,
+    flipX: boolean,
+    scale: number,
+    depth?: number,
+  ): void {
+    const deathAnim = unitAnimKey(assetKey, 'death');
+    const sheetTex = sheetTextureKey(assetKey);
+    if (!this.scene.anims.exists(deathAnim) || !this.scene.textures.exists(sheetTex)) {
+      return;
+    }
+
+    const item = this.acquireDeath();
+    if (!item) return;
+
+    item.active = true;
+    item.animDone = false;
+    item.fadeAge = 0;
+    item.fadeDelay = 0.14;
+    item.fadeDuration = 0.38;
+
+    item.sprite
+      .setTexture(sheetTex)
+      .setPosition(x, y)
+      .setFlipX(flipX)
+      .setScale(scale)
+      .setAlpha(1)
+      .clearTint()
+      .setDepth(depth ?? DEPTH_DEATH_ANIMS)
+      .setVisible(true)
+      .play(deathAnim, false);
   }
 
   public spawnBossStunRing(x: number, y: number, radius = 140): void {
@@ -594,6 +710,20 @@ export class VfxPool {
       }
     }
 
+    // Update death animation fade-outs
+    for (const item of this.deathPool) {
+      if (!item.active || !item.animDone) continue;
+      item.fadeAge += dt;
+      if (item.fadeAge < item.fadeDelay) continue;
+      const t = (item.fadeAge - item.fadeDelay) / item.fadeDuration;
+      if (t >= 1) {
+        item.active = false;
+        item.sprite.setVisible(false);
+      } else {
+        item.sprite.setAlpha(1 - t);
+      }
+    }
+
     // Update jagged lightning arcs
     this.lightningGraphics.clear();
     for (let i = this.activeBolts.length - 1; i >= 0; i--) {
@@ -616,10 +746,14 @@ export class VfxPool {
     for (const item of this.particlePool) item.sprite.destroy();
     for (const item of this.ringPool) item.sprite.destroy();
     for (const item of this.meteorPool) item.sprite.destroy();
+    for (const item of this.explosionPool) item.sprite.destroy();
+    for (const item of this.deathPool) item.sprite.destroy();
     this.textPool.length = 0;
     this.particlePool.length = 0;
     this.ringPool.length = 0;
     this.meteorPool.length = 0;
+    this.explosionPool.length = 0;
+    this.deathPool.length = 0;
     this.activeBolts.length = 0;
   }
 
@@ -705,5 +839,19 @@ export class VfxPool {
       if (!item.active) return item;
     }
     return null;
+  }
+
+  private acquireExplosion(): ExplosionAnimItem | null {
+    for (const item of this.explosionPool) {
+      if (!item.active) return item;
+    }
+    return this.explosionPool[0] ?? null;
+  }
+
+  private acquireDeath(): DeathAnimItem | null {
+    for (const item of this.deathPool) {
+      if (!item.active) return item;
+    }
+    return this.deathPool[0] ?? null;
   }
 }

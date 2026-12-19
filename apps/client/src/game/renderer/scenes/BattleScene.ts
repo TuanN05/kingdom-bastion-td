@@ -106,7 +106,7 @@ export class BattleScene extends Phaser.Scene {
     this.slotViews = new BuildSlotViewManager(this, map.buildSlots);
     this.towerViews = new TowerViewManager(this);
     this.enemyViews = new EnemyViewManager(this);
-    this.allyViews = new AllyViewManager(this);
+    this.allyViews = new AllyViewManager(this, this.vfx);
     this.heroView = new HeroView(this);
     this.projectileViews = new ProjectileViewManager(this, this.vfx);
 
@@ -342,9 +342,29 @@ export class BattleScene extends Phaser.Scene {
           });
         }
         break;
-      case 'ENEMY_KILLED':
+      case 'ENEMY_KILLED': {
+        const pose = this.enemyViews.getLastPose(event.enemyInstanceId);
+        if (pose) {
+          this.vfx.spawnUnitDeath(
+            pose.assetKey,
+            pose.x,
+            pose.y,
+            pose.flipX,
+            pose.scale,
+            pose.depth,
+          );
+        } else {
+          this.vfx.spawnUnitDeath(
+            `enemy.${event.enemyId}`,
+            event.position.x,
+            event.position.y,
+            false,
+            event.enemyId === 'boss_warlord' ? 1.04 : 0.96,
+          );
+        }
         this.vfx.spawnKillCoinBurst(event.position.x, event.position.y, event.goldReward);
         break;
+      }
       case 'ENEMY_LEAKED':
         this.cameras.main.shake(170, 0.005);
         for (const gate of this.gates) {

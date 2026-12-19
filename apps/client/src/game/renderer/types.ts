@@ -28,6 +28,28 @@ export interface BattleSceneBridge {
   getShowDamageNumbers: () => boolean;
 }
 
+export interface SpritesheetAnimSpec {
+  start: number;
+  end: number;
+  frameRate: number;
+  repeat: number;
+}
+
+export interface SpritesheetSpec {
+  url: string;
+  frameWidth: number;
+  frameHeight: number;
+  anims: Record<string, SpritesheetAnimSpec>;
+}
+
+export function sheetTextureKey(assetKey: string): string {
+  return `sheet:${assetKey}`;
+}
+
+export function unitAnimKey(assetKey: string, animName: string): string {
+  return `sheet:${assetKey}:${animName}`;
+}
+
 export interface BiomePalette {
   ground: number;
   groundAccent: number;

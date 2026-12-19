@@ -1,15 +1,34 @@
 import Phaser from 'phaser';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '@kingdom-bastion/shared';
 import { ensureFallbackTextures } from '../ProceduralTextures';
-import type { BattleSceneBridge } from '../types';
+import {
+  sheetTextureKey,
+  unitAnimKey,
+  type BattleSceneBridge,
+  type SpritesheetAnimSpec,
+  type SpritesheetSpec,
+} from '../types';
 
 export const PRELOAD_SCENE_KEY = 'PreloadScene';
 export const BATTLE_SCENE_KEY = 'BattleScene';
+
+function isSpritesheetSpec(value: unknown): value is SpritesheetSpec {
+  if (!value || typeof value !== 'object') return false;
+  const rec = value as Record<string, unknown>;
+  return (
+    typeof rec.url === 'string' &&
+    typeof rec.frameWidth === 'number' &&
+    typeof rec.frameHeight === 'number' &&
+    Boolean(rec.anims) &&
+    typeof rec.anims === 'object'
+  );
+}
 
 export class PreloadScene extends Phaser.Scene {
   private bridge: BattleSceneBridge;
   private progressBar?: Phaser.GameObjects.Rectangle;
   private statusText?: Phaser.GameObjects.Text;
+  private loadedSpritesheets: Record<string, SpritesheetSpec> = {};
 
   constructor(bridge: BattleSceneBridge) {
     super({ key: PRELOAD_SCENE_KEY });
@@ -62,7 +81,8 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   private async loadManifestAndTextures(): Promise<void> {
-    let manifest: Record<string, string> = {};
+    const imageManifest: Record<string, string> = {};
+    const spritesheetManifest: Record<string, SpritesheetSpec> = {};
 
     try {
       const response = await fetch('/assets/manifest.json');
@@ -70,7 +90,15 @@ export class PreloadScene extends Phaser.Scene {
         const parsed = (await response.json()) as Record<string, unknown>;
         for (const [k, v] of Object.entries(parsed)) {
           if (typeof v === 'string') {
-            manifest[k] = v;
+            imageManifest[k] = v;
+          } else if (k === 'spritesheets' && v && typeof v === 'object') {
+            for (const [sheetAssetKey, specVal] of Object.entries(
+              v as Record<string, unknown>,
+            )) {
+              if (isSpritesheetSpec(specVal)) {
+                spritesheetManifest[sheetAssetKey] = specVal;
+              }
+            }
           }
         }
       }
@@ -82,11 +110,16 @@ export class PreloadScene extends Phaser.Scene {
       return;
     }
 
-    const keysToLoad = Object.entries(manifest).filter(
+    this.loadedSpritesheets = spritesheetManifest;
+
+    const imagesToLoad = Object.entries(imageManifest).filter(
       ([key]) => !this.textures.exists(key),
     );
+    const sheetsToLoad = Object.entries(spritesheetManifest).filter(
+      ([assetKey]) => !this.textures.exists(sheetTextureKey(assetKey)),
+    );
 
-    if (keysToLoad.length === 0) {
+    if (imagesToLoad.length === 0 && sheetsToLoad.length === 0) {
       this.finishAndStartBattle();
       return;
     }
@@ -101,7 +134,7 @@ export class PreloadScene extends Phaser.Scene {
     };
 
     const onLoadError = (_file: Phaser.Loader.File): void => {
-      // Silently ignore failed image loads; ensureFallbackTextures will replace them
+      // Silently ignore failed image/sheet loads; fallbacks will cover them cleanly
     };
 
     const onComplete = (): void => {
@@ -114,11 +147,54 @@ export class PreloadScene extends Phaser.Scene {
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
     this.load.once(Phaser.Loader.Events.COMPLETE, onComplete);
 
-    for (const [key, url] of keysToLoad) {
+    for (const [key, url] of imagesToLoad) {
       this.load.image(key, url);
     }
 
+    for (const [assetKey, spec] of sheetsToLoad) {
+      this.load.spritesheet(sheetTextureKey(assetKey), spec.url, {
+        frameWidth: spec.frameWidth,
+        frameHeight: spec.frameHeight,
+      });
+    }
+
     this.load.start();
+  }
+
+  private registerSpritesheetAnimations(): void {
+    for (const [assetKey, spec] of Object.entries(this.loadedSpritesheets)) {
+      const texKey = sheetTextureKey(assetKey);
+      if (!this.textures.exists(texKey)) continue;
+
+      const texture = this.textures.get(texKey);
+      // Keep pixel-art character spritesheets crisp; keep explosion smooth
+      if (
+        assetKey.startsWith('hero.') ||
+        assetKey.startsWith('ally.') ||
+        assetKey.startsWith('enemy.')
+      ) {
+        texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+
+      // frameTotal includes __BASE so actual numbered frames are 0 .. frameTotal - 2
+      const maxFrameIndex = Math.max(0, texture.frameTotal - 2);
+
+      for (const [animName, animSpec] of Object.entries(spec.anims)) {
+        if (!isAnimSpecValid(animSpec)) continue;
+        const key = unitAnimKey(assetKey, animName);
+        if (this.anims.exists(key)) continue;
+
+        const start = Math.max(0, Math.min(animSpec.start, maxFrameIndex));
+        const end = Math.max(start, Math.min(animSpec.end, maxFrameIndex));
+
+        this.anims.create({
+          key,
+          frames: this.anims.generateFrameNumbers(texKey, { start, end }),
+          frameRate: Math.max(1, animSpec.frameRate),
+          repeat: animSpec.repeat,
+        });
+      }
+    }
   }
 
   private finishAndStartBattle(): void {
@@ -126,6 +202,18 @@ export class PreloadScene extends Phaser.Scene {
       return;
     }
     ensureFallbackTextures(this);
+    this.registerSpritesheetAnimations();
     this.scene.start(BATTLE_SCENE_KEY, { bridge: this.bridge });
   }
+}
+
+function isAnimSpecValid(spec: unknown): spec is SpritesheetAnimSpec {
+  if (!spec || typeof spec !== 'object') return false;
+  const s = spec as Record<string, unknown>;
+  return (
+    typeof s.start === 'number' &&
+    typeof s.end === 'number' &&
+    typeof s.frameRate === 'number' &&
+    typeof s.repeat === 'number'
+  );
 }

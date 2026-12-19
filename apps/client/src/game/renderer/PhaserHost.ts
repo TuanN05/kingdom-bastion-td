@@ -78,6 +78,10 @@ export class PhaserHost {
 
     this.game = new Phaser.Game(config);
 
+    if (typeof globalThis !== 'undefined') {
+      (globalThis as Record<string, unknown>).__kingdomPhaser = this.game;
+    }
+
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
         if (!this.destroyed) {
@@ -137,6 +141,13 @@ export class PhaserHost {
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
+    }
+
+    if (typeof globalThis !== 'undefined') {
+      const g = globalThis as Record<string, unknown>;
+      if (g.__kingdomPhaser === this.game) {
+        delete g.__kingdomPhaser;
+      }
     }
 
     this.game.destroy(true);

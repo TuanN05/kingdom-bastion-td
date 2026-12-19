@@ -25,19 +25,27 @@ export const App: React.FC = () => {
   const [accountOpen, setAccountOpen] = useState(false);
 
   const audioRef = useRef<AudioManager | null>(null);
-  if (!audioRef.current) {
-    audioRef.current = new AudioManager();
-  }
+  const [audio, setAudio] = useState<AudioManager | null>(null);
+  const screenRef = useRef<ScreenName>(screen);
+  screenRef.current = screen;
 
   const audioSettings = useProfileStore((s) => s.save.profile.audio);
   const initSession = useAuthStore((s) => s.initSession);
 
-  // Initialize profile, auth/offline sync, AudioManager, and native Android hooks
+  // Initialize profile, auth/offline sync, AudioManager (React 18 StrictMode-safe), and native Android hooks
   useEffect(() => {
-    const audio = audioRef.current!;
-    void audio.init().then(() => {
-      audio.applySettings(useProfileStore.getState().save.profile.audio);
-      audio.playBgm('bgm.menu');
+    let disposed = false;
+    const manager = new AudioManager();
+    audioRef.current = manager;
+    setAudio(manager);
+
+    manager.applySettings(useProfileStore.getState().save.profile.audio);
+    void manager.init().then(() => {
+      if (disposed) return;
+      manager.applySettings(useProfileStore.getState().save.profile.audio);
+      if (screenRef.current !== 'battle') {
+        manager.playBgm('bgm.menu');
+      }
     });
 
     void initSession();
@@ -47,7 +55,7 @@ export const App: React.FC = () => {
     if (Capacitor.isNativePlatform()) {
       void ScreenOrientation.lock({ orientation: 'landscape' }).catch(() => {});
       void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-        audio.setSuspended(!isActive);
+        manager.setSuspended(!isActive);
       })
         .then((handle) => {
           appStateHandle = handle;
@@ -56,22 +64,26 @@ export const App: React.FC = () => {
     }
 
     return () => {
+      disposed = true;
       void appStateHandle?.remove();
-      audio.destroy();
+      if (audioRef.current === manager) {
+        audioRef.current = null;
+      }
+      manager.destroy();
     };
   }, [initSession]);
 
   // Keep AudioManager synced with user volume/mute sliders
   useEffect(() => {
-    audioRef.current?.applySettings(audioSettings);
-  }, [audioSettings]);
+    audio?.applySettings(audioSettings);
+  }, [audio, audioSettings]);
 
   // Switch BGM cleanly when navigating back to menu screens
   useEffect(() => {
-    if (screen !== 'battle') {
-      audioRef.current?.playBgm('bgm.menu');
+    if (audio && screen !== 'battle') {
+      audio.playBgm('bgm.menu');
     }
-  }, [screen]);
+  }, [audio, screen]);
 
   // Android hardware back button handling
   useEffect(() => {
@@ -152,10 +164,10 @@ export const App: React.FC = () => {
         />
       )}
 
-      {screen === 'battle' && (
+      {screen === 'battle' && audio && (
         <BattleScreen
           mapId={activeMapId}
-          audio={audioRef.current!}
+          audio={audio}
           onExitToMap={() => navigateTo('world_map')}
           onOpenTechTree={() => navigateTo('tech_tree')}
           onOpenSettings={() => setSettingsOpen(true)}

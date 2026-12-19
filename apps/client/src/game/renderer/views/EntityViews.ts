@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { BuildSlot } from '@kingdom-bastion/shared';
+import type { BuildSlot, EnemyId } from '@kingdom-bastion/shared';
 import type {
   RenderAlly,
   RenderEnemy,
@@ -7,6 +7,7 @@ import type {
   RenderProjectile,
   RenderTower,
 } from '../../engine';
+import { sheetTextureKey, unitAnimKey } from '../types';
 import type { VfxPool } from '../vfx/VfxPool';
 
 const DEPTH_SLOTS = 14;
@@ -19,6 +20,73 @@ const DEPTH_HP_BARS = 75;
 
 function yDepth(base: number, y: number): number {
   return base + Math.max(0, Math.min(1, y / 720)) * 20;
+}
+
+function resolveUnitTexture(
+  scene: Phaser.Scene,
+  assetKey: string,
+): { texKey: string; isSheet: boolean } {
+  const sKey = sheetTextureKey(assetKey);
+  if (scene.textures.exists(sKey)) {
+    return { texKey: sKey, isSheet: true };
+  }
+  return { texKey: assetKey, isSheet: false };
+}
+
+function playUnitAnim(
+  scene: Phaser.Scene,
+  sprite: Phaser.GameObjects.Sprite,
+  assetKey: string,
+  animName: 'idle' | 'walk' | 'attack' | 'death' | 'gesture',
+  options?: { restartIfFinished?: boolean; timeScale?: number },
+): boolean {
+  const key = unitAnimKey(assetKey, animName);
+  if (!scene.anims.exists(key)) {
+    return false;
+  }
+
+  const currentKey = sprite.anims.currentAnim?.key;
+  const isPlaying = sprite.anims.isPlaying;
+
+  if (options?.restartIfFinished) {
+    if (currentKey !== key || !isPlaying) {
+      sprite.play(key, false);
+    }
+  } else {
+    if (currentKey !== key || !isPlaying) {
+      sprite.play(key, true);
+    }
+  }
+
+  sprite.anims.timeScale = options?.timeScale ?? 1;
+  return true;
+}
+
+function getEnemyBaseScale(enemyId: EnemyId, isBoss: boolean, isSheet: boolean): number {
+  if (!isSheet) {
+    return isBoss ? 0.68 : 0.56;
+  }
+  switch (enemyId) {
+    case 'boss_warlord':
+      return 1.04;
+    case 'wyvern':
+      return 0.94;
+    case 'golem':
+      return 0.94;
+    case 'orc_knight':
+      return 0.94;
+    default:
+      return isBoss ? 1.04 : 0.96;
+  }
+}
+
+export interface UnitVisualPose {
+  assetKey: string;
+  x: number;
+  y: number;
+  flipX: boolean;
+  scale: number;
+  depth: number;
 }
 
 // ============================================================================
@@ -314,17 +382,21 @@ export class TowerViewManager {
 }
 
 // ============================================================================
-// ENEMIES (WITH RECYCLING POOL)
+// ENEMIES (MULTI-FRAME ANIMATED SPRITES WITH RECYCLING POOL)
 // ============================================================================
 
 interface EnemyVisual {
   shadow: Phaser.GameObjects.Image;
   bossAura: Phaser.GameObjects.Image;
-  sprite: Phaser.GameObjects.Image;
+  sprite: Phaser.GameObjects.Sprite;
+  assetKey: string;
+  isSheet: boolean;
   facingRight: boolean;
   phaseOffset: number;
   lastHp: number;
   flashTimer: number;
+  lastScale: number;
+  lastDepth: number;
 }
 
 export class EnemyViewManager {
@@ -338,6 +410,23 @@ export class EnemyViewManager {
     this.hpGraphics = scene.add.graphics().setDepth(DEPTH_HP_BARS);
   }
 
+  /**
+   * Returns the latest rendered pose for an enemy instance (used to spawn a
+   * matching multi-frame death animation on `ENEMY_KILLED`).
+   */
+  public getLastPose(enemyInstanceId: string): UnitVisualPose | null {
+    const vis = this.active.get(enemyInstanceId);
+    if (!vis) return null;
+    return {
+      assetKey: vis.assetKey,
+      x: vis.sprite.x,
+      y: vis.sprite.y,
+      flipX: vis.sprite.flipX,
+      scale: vis.lastScale,
+      depth: vis.lastDepth,
+    };
+  }
+
   public sync(
     enemies: ReadonlyArray<RenderEnemy>,
     elapsedTime: number,
@@ -348,14 +437,18 @@ export class EnemyViewManager {
 
     for (const enemy of enemies) {
       seen.add(enemy.instanceId);
+      const assetKey = `enemy.${enemy.enemyId}`;
       let vis = this.active.get(enemy.instanceId);
-      const texKey = `enemy.${enemy.enemyId}`;
 
       if (!vis) {
-        vis = this.acquireVisual(texKey, enemy.hp);
+        vis = this.acquireVisual(assetKey, enemy.hp);
         this.active.set(enemy.instanceId, vis);
-      } else if (vis.sprite.texture.key !== texKey) {
-        vis.sprite.setTexture(texKey);
+      } else if (vis.assetKey !== assetKey) {
+        const resolved = resolveUnitTexture(this.scene, assetKey);
+        vis.assetKey = assetKey;
+        vis.isSheet = resolved.isSheet;
+        vis.sprite.anims.stop();
+        vis.sprite.setTexture(resolved.texKey);
       }
 
       // Hit flash when HP drops
@@ -373,17 +466,42 @@ export class EnemyViewManager {
 
       const speedMag = Math.hypot(enemy.vx, enemy.vy);
       const moving = speedMag > 3 && !enemy.stunned;
+      const engaged = Boolean(enemy.engagedById) && !enemy.stunned;
 
-      // Base scale: boss sprite is 160x160 -> ~108px, normal sprite is 96x96 -> ~54px
-      const baseScale = enemy.isBoss ? 0.68 : 0.56;
-      const walkCycle = elapsedTime * (enemy.isFlying ? 7.5 : 10.5) + vis.phaseOffset;
+      const baseScale = getEnemyBaseScale(enemy.enemyId, enemy.isBoss, vis.isSheet);
+
+      // Multi-frame animation state selection
+      if (vis.isSheet) {
+        const slowTimeScale = Math.max(0.35, 1 - enemy.slowFactor * 0.65);
+        if (enemy.stunned) {
+          playUnitAnim(this.scene, vis.sprite, assetKey, 'idle', { timeScale: 0.2 });
+        } else if (engaged) {
+          playUnitAnim(this.scene, vis.sprite, assetKey, 'attack', {
+            restartIfFinished: true,
+            timeScale: slowTimeScale,
+          });
+        } else if (moving || enemy.isFlying) {
+          playUnitAnim(this.scene, vis.sprite, assetKey, 'walk', {
+            timeScale: slowTimeScale,
+          });
+        } else {
+          playUnitAnim(this.scene, vis.sprite, assetKey, 'idle', { timeScale: 1 });
+        }
+      }
+
+      // Subtle flight hover; avoid artificial squash-stretch when real walk animation plays
+      const walkCycle = elapsedTime * (enemy.isFlying ? 6.5 : 10.5) + vis.phaseOffset;
       const bob = enemy.isFlying
-        ? Math.sin(walkCycle) * 5.5
-        : moving
-          ? Math.abs(Math.sin(walkCycle)) * 4.5
-          : 0;
-      const squashX = moving && !enemy.isFlying ? 1 + Math.cos(walkCycle * 2) * 0.05 : 1;
-      const squashY = moving && !enemy.isFlying ? 1 - Math.cos(walkCycle * 2) * 0.05 : 1;
+        ? Math.sin(walkCycle) * (vis.isSheet ? 3.5 : 5.5)
+        : vis.isSheet
+          ? 0
+          : moving
+            ? Math.abs(Math.sin(walkCycle)) * 4.5
+            : 0;
+      const squashX =
+        !vis.isSheet && moving && !enemy.isFlying ? 1 + Math.cos(walkCycle * 2) * 0.05 : 1;
+      const squashY =
+        !vis.isSheet && moving && !enemy.isFlying ? 1 - Math.cos(walkCycle * 2) * 0.05 : 1;
 
       const flyLift = enemy.isFlying ? 24 : 0;
       const spriteY = enemy.y - flyLift - bob;
@@ -391,7 +509,7 @@ export class EnemyViewManager {
       // Ground shadow (smaller and offset below for flying units)
       vis.shadow
         .setVisible(true)
-        .setPosition(enemy.x, enemy.y + (enemy.isFlying ? 12 : 13))
+        .setPosition(enemy.x, enemy.y + (enemy.isFlying ? 12 : 14))
         .setScale(
           enemy.isBoss ? 1.25 : enemy.isFlying ? 0.5 : 0.62,
           enemy.isBoss ? 1.0 : enemy.isFlying ? 0.42 : 0.55,
@@ -413,6 +531,9 @@ export class EnemyViewManager {
       const depth = enemy.isFlying
         ? DEPTH_UNITS_BASE + 28 + (enemy.y / 720) * 8
         : yDepth(DEPTH_UNITS_BASE, enemy.y);
+
+      vis.lastScale = baseScale;
+      vis.lastDepth = depth;
 
       vis.sprite
         .setVisible(true)
@@ -469,7 +590,13 @@ export class EnemyViewManager {
     const ratio = enemy.maxHp > 0 ? Math.max(0, Math.min(1, enemy.hp / enemy.maxHp)) : 0;
     const barW = enemy.isBoss ? 68 : 34;
     const barH = enemy.isBoss ? 7 : 4.5;
-    const offsetY = enemy.isBoss ? 56 : 29;
+    const offsetY = enemy.isBoss
+      ? 56
+      : enemy.enemyId === 'wyvern'
+        ? 42
+        : enemy.enemyId === 'golem'
+          ? 38
+          : 31;
     const bx = enemy.x - barW / 2;
     const by = spriteY - offsetY;
 
@@ -520,12 +647,16 @@ export class EnemyViewManager {
     }
   }
 
-  private acquireVisual(texKey: string, initialHp: number): EnemyVisual {
+  private acquireVisual(assetKey: string, initialHp: number): EnemyVisual {
+    const resolved = resolveUnitTexture(this.scene, assetKey);
     const reused = this.freePool.pop();
     if (reused) {
-      reused.sprite.setTexture(texKey).clearTint().setVisible(true);
+      reused.sprite.anims.stop();
+      reused.sprite.setTexture(resolved.texKey).clearTint().setVisible(true);
       reused.shadow.setVisible(true);
       reused.bossAura.setVisible(false);
+      reused.assetKey = assetKey;
+      reused.isSheet = resolved.isSheet;
       reused.facingRight = true;
       reused.lastHp = initialHp;
       reused.flashTimer = 0;
@@ -543,21 +674,26 @@ export class EnemyViewManager {
       .setVisible(false);
 
     const sprite = this.scene.add
-      .image(0, 0, texKey)
+      .sprite(0, 0, resolved.texKey)
       .setOrigin(0.5, 0.58);
 
     return {
       shadow,
       bossAura,
       sprite,
+      assetKey,
+      isSheet: resolved.isSheet,
       facingRight: true,
       phaseOffset: Math.random() * Math.PI * 2,
       lastHp: initialHp,
       flashTimer: 0,
+      lastScale: 0.96,
+      lastDepth: DEPTH_UNITS_BASE,
     };
   }
 
   private releaseVisual(vis: EnemyVisual): void {
+    vis.sprite.anims.stop();
     vis.shadow.setVisible(false);
     vis.bossAura.setVisible(false);
     vis.sprite.setVisible(false);
@@ -566,25 +702,31 @@ export class EnemyViewManager {
 }
 
 // ============================================================================
-// ALLIES (BARRACKS SOLDIERS & REINFORCEMENTS)
+// ALLIES (BARRACKS SOLDIERS & REINFORCEMENTS — MULTI-FRAME ANIMATED)
 // ============================================================================
 
 interface AllyVisual {
   shadow: Phaser.GameObjects.Image;
-  sprite: Phaser.GameObjects.Image;
+  sprite: Phaser.GameObjects.Sprite;
+  assetKey: string;
+  isSheet: boolean;
   lastX: number;
+  lastY: number;
+  lastTtl?: number;
   facingRight: boolean;
   phaseOffset: number;
 }
 
 export class AllyViewManager {
   private readonly scene: Phaser.Scene;
+  private readonly vfx: VfxPool;
   private readonly active = new Map<string, AllyVisual>();
   private readonly freePool: AllyVisual[] = [];
   private readonly hpGraphics: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, vfx: VfxPool) {
     this.scene = scene;
+    this.vfx = vfx;
     this.hpGraphics = scene.add.graphics().setDepth(DEPTH_HP_BARS);
   }
 
@@ -594,35 +736,60 @@ export class AllyViewManager {
 
     for (const ally of allies) {
       seen.add(ally.instanceId);
+      const assetKey = `ally.${ally.kind}`;
       let vis = this.active.get(ally.instanceId);
-      const texKey = `ally.${ally.kind}`;
 
       if (!vis) {
-        vis = this.acquire(texKey, ally.x);
+        vis = this.acquire(assetKey, ally.x, ally.y);
         this.active.set(ally.instanceId, vis);
-      } else if (vis.sprite.texture.key !== texKey) {
-        vis.sprite.setTexture(texKey);
+      } else if (vis.assetKey !== assetKey) {
+        const resolved = resolveUnitTexture(this.scene, assetKey);
+        vis.assetKey = assetKey;
+        vis.isSheet = resolved.isSheet;
+        vis.sprite.anims.stop();
+        vis.sprite.setTexture(resolved.texKey);
       }
 
       const dx = ally.x - vis.lastX;
+      const dy = ally.y - vis.lastY;
       if (Math.abs(dx) > 0.3) {
         vis.facingRight = dx >= 0;
       }
       vis.lastX = ally.x;
+      vis.lastY = ally.y;
+      vis.lastTtl = ally.ttl;
 
-      const moving = Math.abs(dx) > 0.25;
-      const bob = moving
-        ? Math.abs(Math.sin(elapsedTime * 11 + vis.phaseOffset)) * 3.5
-        : Math.sin(elapsedTime * 3.5 + vis.phaseOffset) * 1.2;
+      const moving = Math.hypot(dx, dy) > 0.35;
+      const attacking = Boolean(ally.targetEnemyId) && !moving;
+
+      if (vis.isSheet) {
+        if (attacking) {
+          playUnitAnim(this.scene, vis.sprite, assetKey, 'attack', {
+            restartIfFinished: true,
+          });
+        } else if (moving) {
+          playUnitAnim(this.scene, vis.sprite, assetKey, 'walk');
+        } else {
+          playUnitAnim(this.scene, vis.sprite, assetKey, 'idle');
+        }
+      }
+
+      const bob = vis.isSheet
+        ? 0
+        : moving
+          ? Math.abs(Math.sin(elapsedTime * 11 + vis.phaseOffset)) * 3.5
+          : Math.sin(elapsedTime * 3.5 + vis.phaseOffset) * 1.2;
 
       const fadingAlpha =
         ally.ttl !== undefined && ally.ttl < 2.5
           ? 0.45 + 0.55 * Math.abs(Math.sin(elapsedTime * 10))
           : 1;
 
+      const scale = vis.isSheet ? 0.9 : 0.5;
+
       vis.shadow
         .setVisible(true)
-        .setPosition(ally.x, ally.y + 11)
+        .setPosition(ally.x, ally.y + 12)
         .setScale(0.54, 0.46)
         .setAlpha(0.42 * fadingAlpha);
 
@@ -630,7 +797,7 @@ export class AllyViewManager {
         .setVisible(true)
         .setPosition(ally.x, ally.y - bob)
         .setFlipX(!vis.facingRight)
-        .setScale(0.5)
+        .setScale(scale)
         .setAlpha(fadingAlpha)
         .setDepth(yDepth(DEPTH_UNITS_BASE, ally.y));
 
@@ -639,7 +806,7 @@ export class AllyViewManager {
       const barW = 26;
       const barH = 4;
       const bx = ally.x - barW / 2;
-      const by = ally.y - 25 - bob;
+      const by = ally.y - 28 - bob;
 
       this.hpGraphics.fillStyle(0x0f172a, 0.85);
       this.hpGraphics.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
@@ -651,6 +818,18 @@ export class AllyViewManager {
 
     for (const [id, vis] of this.active) {
       if (!seen.has(id)) {
+        // Spawn death anim when an ally falls in combat (not simply timing out as militia)
+        if (vis.isSheet && (vis.lastTtl === undefined || vis.lastTtl > 0.25)) {
+          this.vfx.spawnUnitDeath(
+            vis.assetKey,
+            vis.sprite.x,
+            vis.sprite.y,
+            vis.sprite.flipX,
+            0.9,
+            vis.sprite.depth,
+          );
+        }
+        vis.sprite.anims.stop();
         vis.shadow.setVisible(false);
         vis.sprite.setVisible(false);
         this.freePool.push(vis);
@@ -673,12 +852,18 @@ export class AllyViewManager {
     this.freePool.length = 0;
   }
 
-  private acquire(texKey: string, x: number): AllyVisual {
+  private acquire(assetKey: string, x: number, y: number): AllyVisual {
+    const resolved = resolveUnitTexture(this.scene, assetKey);
     const reused = this.freePool.pop();
     if (reused) {
-      reused.sprite.setTexture(texKey).setAlpha(1).setVisible(true);
+      reused.sprite.anims.stop();
+      reused.sprite.setTexture(resolved.texKey).setAlpha(1).setVisible(true);
       reused.shadow.setVisible(true);
+      reused.assetKey = assetKey;
+      reused.isSheet = resolved.isSheet;
       reused.lastX = x;
+      reused.lastY = y;
+      reused.lastTtl = undefined;
       return reused;
     }
 
@@ -687,13 +872,16 @@ export class AllyViewManager {
       .setDepth(DEPTH_SHADOWS);
 
     const sprite = this.scene.add
-      .image(0, 0, texKey)
+      .sprite(0, 0, resolved.texKey)
       .setOrigin(0.5, 0.58);
 
     return {
       shadow,
       sprite,
+      assetKey,
+      isSheet: resolved.isSheet,
       lastX: x,
+      lastY: y,
       facingRight: true,
       phaseOffset: Math.random() * Math.PI * 2,
     };
@@ -701,22 +889,27 @@ export class AllyViewManager {
 }
 
 // ============================================================================
-// HERO VIEW
+// HERO VIEW (MULTI-FRAME ANIMATED)
 // ============================================================================
 
 export class HeroView {
+  private readonly scene: Phaser.Scene;
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly auraGlow: Phaser.GameObjects.Image;
   private readonly auraRing: Phaser.GameObjects.Image;
-  private readonly sprite: Phaser.GameObjects.Image;
+  private readonly sprite: Phaser.GameObjects.Sprite;
   private readonly hpGraphics: Phaser.GameObjects.Graphics;
   private readonly levelBadgeBg: Phaser.GameObjects.Arc;
   private readonly levelText: Phaser.GameObjects.Text;
   private readonly respawnText: Phaser.GameObjects.Text;
   private currentHeroId: string | null = null;
+  private isSheet = false;
+  private wasDead = false;
   private lastLevel = -1;
 
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
+
     this.shadow = scene.add
       .image(0, 0, 'vfx.shadow')
       .setScale(0.75, 0.65)
@@ -737,10 +930,12 @@ export class HeroView {
       .setAlpha(0.75)
       .setDepth(DEPTH_SHADOWS + 2);
 
+    const initial = resolveUnitTexture(scene, 'hero.sir_roland');
+    this.isSheet = initial.isSheet;
     this.sprite = scene.add
-      .image(0, 0, 'hero.sir_roland')
+      .sprite(0, 0, initial.texKey)
       .setOrigin(0.5, 0.58)
-      .setScale(0.66);
+      .setScale(initial.isSheet ? 1.08 : 0.66);
 
     this.hpGraphics = scene.add.graphics().setDepth(DEPTH_HP_BARS + 2);
 
@@ -774,10 +969,13 @@ export class HeroView {
   }
 
   public sync(hero: RenderHero, elapsedTime: number): void {
-    const texKey = `hero.${hero.heroId}`;
+    const assetKey = `hero.${hero.heroId}`;
     if (this.currentHeroId !== hero.heroId) {
       this.currentHeroId = hero.heroId;
-      this.sprite.setTexture(texKey);
+      const resolved = resolveUnitTexture(this.scene, assetKey);
+      this.isSheet = resolved.isSheet;
+      this.sprite.anims.stop();
+      this.sprite.setTexture(resolved.texKey);
     }
 
     if (this.lastLevel !== hero.level) {
@@ -788,8 +986,38 @@ export class HeroView {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 4.5);
     const distToTarget = Math.hypot(hero.targetX - hero.x, hero.targetY - hero.y);
     const moving = !hero.isDead && distToTarget > 4;
-    const bob = moving ? Math.abs(Math.sin(elapsedTime * 11)) * 4.5 : Math.sin(elapsedTime * 3) * 1.5;
-    const lungeX = hero.attacking ? (hero.facingRight ? 5 : -5) : 0;
+
+    if (this.isSheet) {
+      const attackAnimKey = unitAnimKey(assetKey, 'attack');
+      const isFinishingAttack =
+        this.sprite.anims.currentAnim?.key === attackAnimKey &&
+        this.sprite.anims.isPlaying;
+
+      if (hero.isDead) {
+        if (!this.wasDead) {
+          playUnitAnim(this.scene, this.sprite, assetKey, 'death', {
+            restartIfFinished: true,
+          });
+        }
+      } else if (hero.attacking) {
+        playUnitAnim(this.scene, this.sprite, assetKey, 'attack', {
+          restartIfFinished: true,
+        });
+      } else if (moving) {
+        playUnitAnim(this.scene, this.sprite, assetKey, 'walk');
+      } else if (!isFinishingAttack) {
+        playUnitAnim(this.scene, this.sprite, assetKey, 'idle');
+      }
+    }
+    this.wasDead = hero.isDead;
+
+    const bob = this.isSheet
+      ? 0
+      : moving
+        ? Math.abs(Math.sin(elapsedTime * 11)) * 4.5
+        : Math.sin(elapsedTime * 3) * 1.5;
+    const lungeX = !this.isSheet && hero.attacking ? (hero.facingRight ? 5 : -5) : 0;
+    const baseScale = this.isSheet ? 1.08 : 0.66;
 
     const depth = yDepth(DEPTH_UNITS_BASE + 1, hero.y);
 
@@ -805,9 +1033,9 @@ export class HeroView {
     this.sprite
       .setPosition(hero.x + lungeX, hero.y - bob)
       .setFlipX(!hero.facingRight)
-      .setScale(hero.attacking ? 0.7 : 0.66)
-      .setAlpha(hero.isDead ? 0.35 : 1)
-      .setTint(hero.isDead ? 0x64748b : 0xffffff)
+      .setScale(!this.isSheet && hero.attacking ? baseScale * 1.06 : baseScale)
+      .setAlpha(hero.isDead ? 0.5 : 1)
+      .setTint(hero.isDead ? 0x94a3b8 : 0xffffff)
       .setDepth(depth);
 
     // HP bar + level badge
@@ -970,7 +1198,7 @@ export class ProjectileViewManager {
     // Recycle completed projectiles
     for (const [id, vis] of this.active) {
       if (!seen.has(id)) {
-        // Impact explosion ring for cannonball / meteor upon disappearing
+        // Impact explosion animation + ring for cannonball / meteor upon disappearing
         if (vis.kind === 'cannonball') {
           this.vfx.spawnExplosion(vis.sprite.x, vis.sprite.y, 62);
         } else if (vis.kind === 'meteor') {

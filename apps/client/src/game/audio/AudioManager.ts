@@ -12,6 +12,23 @@ interface ActiveBgmTrack {
   isProcedural: boolean;
 }
 
+export interface AudioDiagnostics {
+  state: AudioContextState | 'none';
+  destroyed: boolean;
+  initialized: boolean;
+  manifestCount: number;
+  decodedCount: number;
+  failedCount: number;
+  activeBgmKey: BgmKey | null;
+  activeBgmIsProcedural: boolean;
+  desiredBgmKey: BgmKey | null;
+  muted: boolean;
+  masterVolume: number;
+  bgmVolume: number;
+  sfxVolume: number;
+  outputRms: number;
+}
+
 const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   masterVolume: 0.85,
   bgmVolume: 0.65,
@@ -21,7 +38,7 @@ const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
 
 const MAX_POLYPHONY_PER_KEY = 3;
 const SFX_COOLDOWN_MS = 65;
-const BGM_CROSSFADE_SECONDS = 0.75;
+const BGM_CROSSFADE_SECONDS = 0.6;
 
 const LOOPING_BGM_KEYS: ReadonlySet<BgmKey> = new Set([
   'bgm.menu',
@@ -29,12 +46,22 @@ const LOOPING_BGM_KEYS: ReadonlySet<BgmKey> = new Set([
   'bgm.boss',
 ]);
 
+const UNLOCK_EVENTS: ReadonlyArray<keyof WindowEventMap> = [
+  'pointerdown',
+  'mousedown',
+  'touchstart',
+  'click',
+  'keydown',
+];
+
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private analyserData: Uint8Array<ArrayBuffer> | null = null;
 
   private settings: AudioSettings = { ...DEFAULT_AUDIO_SETTINGS };
   private manifest: Record<string, string> = {};
@@ -51,8 +78,10 @@ export class AudioManager {
   private procedural = new ProceduralSfx();
   private initialized = false;
   private destroyed = false;
+  private lifecycleId = 0;
   private externalSuspended = false;
   private tabHidden = false;
+  private silentUnlocked = false;
 
   private unlockHandler: (() => void) | null = null;
   private visibilityHandler: (() => void) | null = null;
@@ -60,17 +89,26 @@ export class AudioManager {
   /**
    * Fetches `/assets/audio-manifest.json`, sets up Web Audio graph and
    * autoplay unlock / visibility lifecycle listeners.
+   *
+   * Safe under React 18 StrictMode double-mount: calling `init()` after
+   * `destroy()` cleanly revives the instance with a fresh AudioContext.
    */
   public async init(): Promise<void> {
-    if (this.initialized || this.destroyed) return;
+    if (this.initialized && !this.destroyed) return;
+
+    // Revive cleanly if previously destroyed (e.g., React StrictMode remount)
+    this.destroyed = false;
     this.initialized = true;
+    const gen = ++this.lifecycleId;
 
     this.ensureContext();
     this.attachUnlockListeners();
     this.attachVisibilityListener();
+    this.exposeDebugHandle();
 
     try {
       const response = await fetch('/assets/audio-manifest.json');
+      if (this.isStale(gen)) return;
       if (response.ok) {
         const parsed = (await response.json()) as Record<string, unknown>;
         for (const [key, value] of Object.entries(parsed)) {
@@ -83,11 +121,24 @@ export class AudioManager {
       // Gracefully operate with ProceduralSfx fallbacks if manifest is missing or offline
     }
 
+    if (this.isStale(gen)) return;
+
     // Kick off non-blocking background preloads for all manifest keys
     if (this.ctx) {
       for (const key of Object.keys(this.manifest)) {
-        void this.loadBuffer(key);
+        void this.loadBuffer(key, gen);
       }
+    }
+
+    // If a BGM was requested before manifest finished loading and audio is already unlocked,
+    // upgrade smoothly from procedural fallback (or start playback) with the real WAV track.
+    if (
+      this.desiredBgmKey &&
+      this.ctx &&
+      this.ctx.state === 'running' &&
+      (!this.activeBgm || this.activeBgm.isProcedural)
+    ) {
+      this.playBgm(this.desiredBgmKey);
     }
   }
 
@@ -105,20 +156,25 @@ export class AudioManager {
     if (this.destroyed) return;
     this.desiredBgmKey = key;
 
-    // Already playing the real buffer for this BGM track
+    // Already playing the real WAV buffer for this BGM track
     if (this.activeBgm && this.activeBgm.key === key && !this.activeBgm.isProcedural) {
       return;
     }
 
     const ctx = this.ensureContext();
     if (!ctx || !this.bgmGain) return;
+    this.attachUnlockListeners();
 
-    // If audio context is still locked by browser autoplay policy, preload buffer
-    // in background and defer actual playback until the first user gesture unlocks audio.
-    if (ctx.state === 'suspended') {
-      if (this.manifest[key] && !this.failedKeys.has(key)) {
-        void this.loadBuffer(key);
-      }
+    const gen = this.lifecycleId;
+
+    // Always kick off WAV loading early so it is ready the instant the user interacts
+    if (!this.buffers.has(key) && this.manifest[key] && !this.failedKeys.has(key)) {
+      void this.loadBuffer(key, gen);
+    }
+
+    // If audio context is still locked by browser autoplay policy, defer playback
+    // until the first user gesture unlocks AudioContext.
+    if (ctx.state !== 'running') {
       if (!this.isSuspended()) {
         void this.tryResumeContext();
       }
@@ -131,18 +187,18 @@ export class AudioManager {
       return;
     }
 
-    // If file exists in manifest and hasn't failed yet, start loading it
+    // If file exists in manifest and hasn't failed yet, start procedural fallback
+    // immediately and swap seamlessly to the WAV buffer once decoded.
     if (this.manifest[key] && !this.failedKeys.has(key)) {
-      // Start subtle procedural fallback immediately only if nothing is playing for this key
       if (!this.activeBgm || this.activeBgm.key !== key) {
         this.startProceduralBgm(ctx, key);
       }
 
-      void this.loadBuffer(key).then((decoded) => {
-        if (this.destroyed || !decoded) return;
+      void this.loadBuffer(key, gen).then((decoded) => {
+        if (this.isStale(gen) || !decoded) return;
         if (this.desiredBgmKey !== key) return;
         const currentCtx = this.ctx;
-        if (!currentCtx || currentCtx.state === 'closed') return;
+        if (!currentCtx || currentCtx.state !== 'running') return;
         this.startBufferBgm(currentCtx, key, decoded);
       });
       return;
@@ -180,69 +236,22 @@ export class AudioManager {
 
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxGain) return;
+    this.attachUnlockListeners();
 
-    if (ctx.state === 'suspended') {
-      void this.tryResumeContext();
-      if (ctx.state === 'suspended') {
-        return;
-      }
-    }
-
-    this.lastSfxPlayedAt.set(key, nowMs);
-
-    // ±5% pitch detune variation (0.95 .. 1.05)
-    const pitchRate = 0.95 + Math.random() * 0.1;
-
-    const buffer = this.buffers.get(key);
-    if (buffer) {
-      this.activeSfxCounts.set(key, activeCount + 1);
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.playbackRate.setValueAtTime(pitchRate, ctx.currentTime);
-      source.connect(this.sfxGain);
-
-      source.onended = () => {
-        const count = this.activeSfxCounts.get(key) ?? 1;
-        if (count <= 1) {
-          this.activeSfxCounts.delete(key);
-        } else {
-          this.activeSfxCounts.set(key, count - 1);
+    // If still suspended (e.g. very first click triggering a UI SFX), resume now
+    // and play immediately once the AudioContext transitions to 'running'.
+    if (ctx.state !== 'running') {
+      const gen = this.lifecycleId;
+      void this.tryResumeContext().then(() => {
+        if (this.isStale(gen)) return;
+        if (this.ctx && this.ctx.state === 'running') {
+          this.dispatchSfx(this.ctx, key);
         }
-        try {
-          source.disconnect();
-        } catch {
-          // ignore
-        }
-      };
-
-      try {
-        source.start(ctx.currentTime);
-      } catch {
-        const count = this.activeSfxCounts.get(key) ?? 1;
-        this.activeSfxCounts.set(key, Math.max(0, count - 1));
-      }
+      });
       return;
     }
 
-    // Trigger lazy load if present in manifest and not failed
-    if (this.manifest[key] && !this.failedKeys.has(key)) {
-      void this.loadBuffer(key);
-    }
-
-    // Immediate procedural SFX fallback (short tracked voice slot)
-    this.activeSfxCounts.set(key, activeCount + 1);
-    try {
-      this.procedural.play(ctx, this.sfxGain, key, pitchRate);
-    } finally {
-      window.setTimeout(() => {
-        const count = this.activeSfxCounts.get(key) ?? 1;
-        if (count <= 1) {
-          this.activeSfxCounts.delete(key);
-        } else {
-          this.activeSfxCounts.set(key, count - 1);
-        }
-      }, 220);
-    }
+    this.dispatchSfx(ctx, key);
   }
 
   /**
@@ -309,9 +318,57 @@ export class AudioManager {
     this.syncSuspendState();
   }
 
+  /**
+   * Returns the master bus AnalyserNode for live metering / QA verification.
+   */
+  public getMasterAnalyser(): AnalyserNode | null {
+    return this.analyser;
+  }
+
+  /**
+   * Computes current output RMS level (0..1) from the master bus AnalyserNode.
+   */
+  public getOutputRms(): number {
+    if (!this.analyser || !this.analyserData || !this.ctx || this.ctx.state !== 'running') {
+      return 0;
+    }
+    this.analyser.getByteTimeDomainData(this.analyserData);
+    let sumSq = 0;
+    for (let i = 0; i < this.analyserData.length; i++) {
+      const centered = ((this.analyserData[i] ?? 128) - 128) / 128;
+      sumSq += centered * centered;
+    }
+    return Math.sqrt(sumSq / this.analyserData.length);
+  }
+
+  /**
+   * Snapshot of live audio subsystem state for diagnostics & verification.
+   */
+  public getDiagnostics(): AudioDiagnostics {
+    return {
+      state: this.ctx ? this.ctx.state : 'none',
+      destroyed: this.destroyed,
+      initialized: this.initialized,
+      manifestCount: Object.keys(this.manifest).length,
+      decodedCount: this.buffers.size,
+      failedCount: this.failedKeys.size,
+      activeBgmKey: this.activeBgm?.key ?? null,
+      activeBgmIsProcedural: this.activeBgm?.isProcedural ?? false,
+      desiredBgmKey: this.desiredBgmKey,
+      muted: this.settings.muted,
+      masterVolume: this.settings.masterVolume,
+      bgmVolume: this.settings.bgmVolume,
+      sfxVolume: this.settings.sfxVolume,
+      outputRms: this.getOutputRms(),
+    };
+  }
+
   public destroy(): void {
     if (this.destroyed) return;
+    this.lifecycleId += 1;
     this.destroyed = true;
+    this.initialized = false;
+    this.silentUnlocked = false;
 
     this.detachUnlockListeners();
     this.detachVisibilityListener();
@@ -319,6 +376,7 @@ export class AudioManager {
 
     this.buffers.clear();
     this.loadingPromises.clear();
+    this.failedKeys.clear();
     this.activeSfxCounts.clear();
     this.lastSfxPlayedAt.clear();
 
@@ -332,6 +390,90 @@ export class AudioManager {
     this.bgmGain = null;
     this.sfxGain = null;
     this.compressor = null;
+    this.analyser = null;
+    this.analyserData = null;
+
+    if (typeof globalThis !== 'undefined') {
+      const g = globalThis as Record<string, unknown>;
+      if (g.__kingdomAudio === this) {
+        delete g.__kingdomAudio;
+      }
+    }
+  }
+
+  private dispatchSfx(ctx: AudioContext, key: string): void {
+    if (this.destroyed || !this.sfxGain || ctx.state !== 'running') return;
+
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const lastMs = this.lastSfxPlayedAt.get(key) ?? -Infinity;
+    if (nowMs - lastMs < SFX_COOLDOWN_MS) {
+      return;
+    }
+
+    const activeCount = this.activeSfxCounts.get(key) ?? 0;
+    if (activeCount >= MAX_POLYPHONY_PER_KEY) {
+      return;
+    }
+
+    this.lastSfxPlayedAt.set(key, nowMs);
+
+    // ±5% pitch detune variation (0.95 .. 1.05)
+    const pitchRate = 0.95 + Math.random() * 0.1;
+
+    const buffer = this.buffers.get(key);
+    if (buffer) {
+      this.activeSfxCounts.set(key, activeCount + 1);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.setValueAtTime(pitchRate, ctx.currentTime);
+      source.connect(this.sfxGain);
+
+      source.onended = () => {
+        const count = this.activeSfxCounts.get(key) ?? 1;
+        if (count <= 1) {
+          this.activeSfxCounts.delete(key);
+        } else {
+          this.activeSfxCounts.set(key, count - 1);
+        }
+        try {
+          source.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+
+      try {
+        source.start(ctx.currentTime);
+      } catch {
+        const count = this.activeSfxCounts.get(key) ?? 1;
+        this.activeSfxCounts.set(key, Math.max(0, count - 1));
+      }
+      return;
+    }
+
+    // Trigger lazy load if present in manifest and not failed
+    if (this.manifest[key] && !this.failedKeys.has(key)) {
+      void this.loadBuffer(key, this.lifecycleId);
+    }
+
+    // Immediate procedural SFX fallback (short tracked voice slot)
+    this.activeSfxCounts.set(key, activeCount + 1);
+    try {
+      this.procedural.play(ctx, this.sfxGain, key, pitchRate);
+    } finally {
+      window.setTimeout(() => {
+        const count = this.activeSfxCounts.get(key) ?? 1;
+        if (count <= 1) {
+          this.activeSfxCounts.delete(key);
+        } else {
+          this.activeSfxCounts.set(key, count - 1);
+        }
+      }, 220);
+    }
+  }
+
+  private isStale(gen: number): boolean {
+    return this.destroyed || this.lifecycleId !== gen;
   }
 
   private isSuspended(): boolean {
@@ -340,7 +482,7 @@ export class AudioManager {
 
   private ensureContext(): AudioContext | null {
     if (this.destroyed) return null;
-    if (this.ctx) return this.ctx;
+    if (this.ctx && this.ctx.state !== 'closed') return this.ctx;
 
     const AudioCtxCtor =
       typeof window !== 'undefined'
@@ -359,6 +501,8 @@ export class AudioManager {
       const bgmGain = ctx.createGain();
       const sfxGain = ctx.createGain();
       const compressor = ctx.createDynamicsCompressor();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
 
       // Gentle master bus limiter to prevent clipping during hectic waves on mobile speakers
       compressor.threshold.setValueAtTime(-10, ctx.currentTime);
@@ -370,13 +514,16 @@ export class AudioManager {
       bgmGain.connect(masterGain);
       sfxGain.connect(masterGain);
       masterGain.connect(compressor);
-      compressor.connect(ctx.destination);
+      compressor.connect(analyser);
+      analyser.connect(ctx.destination);
 
       this.ctx = ctx;
       this.masterGain = masterGain;
       this.bgmGain = bgmGain;
       this.sfxGain = sfxGain;
       this.compressor = compressor;
+      this.analyser = analyser;
+      this.analyserData = new Uint8Array(analyser.fftSize);
 
       this.updateGainNodes();
       return ctx;
@@ -387,16 +534,24 @@ export class AudioManager {
 
   private updateGainNodes(): void {
     if (!this.ctx || !this.masterGain || !this.bgmGain || !this.sfxGain) return;
-    const now = this.ctx.currentTime;
     const masterVal = this.settings.muted ? 0 : this.settings.masterVolume;
 
+    if (this.ctx.state !== 'running') {
+      // Set values directly while suspended so gain is immediately audible upon unlock
+      this.masterGain.gain.value = masterVal;
+      this.bgmGain.gain.value = this.settings.bgmVolume;
+      this.sfxGain.gain.value = this.settings.sfxVolume;
+      return;
+    }
+
+    const now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(masterVal, now, 0.025);
     this.bgmGain.gain.setTargetAtTime(this.settings.bgmVolume, now, 0.03);
     this.sfxGain.gain.setTargetAtTime(this.settings.sfxVolume, now, 0.02);
   }
 
-  private async loadBuffer(key: string): Promise<AudioBuffer | null> {
-    if (this.destroyed || this.failedKeys.has(key)) return null;
+  private async loadBuffer(key: string, gen: number): Promise<AudioBuffer | null> {
+    if (this.isStale(gen) || this.failedKeys.has(key)) return null;
     const cached = this.buffers.get(key);
     if (cached) return cached;
 
@@ -410,23 +565,28 @@ export class AudioManager {
     const promise = (async (): Promise<AudioBuffer | null> => {
       try {
         const response = await fetch(url);
+        if (this.isStale(gen)) return null;
         if (!response.ok) {
           this.failedKeys.add(key);
           return null;
         }
         const arrayBuffer = await response.arrayBuffer();
-        if (this.destroyed || ctx.state === 'closed') return null;
+        if (this.isStale(gen) || ctx.state === 'closed') return null;
 
         const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
-        if (!this.destroyed) {
+        if (!this.isStale(gen)) {
           this.buffers.set(key, decoded);
         }
         return decoded;
       } catch {
-        this.failedKeys.add(key);
+        if (!this.isStale(gen)) {
+          this.failedKeys.add(key);
+        }
         return null;
       } finally {
-        this.loadingPromises.delete(key);
+        if (!this.isStale(gen)) {
+          this.loadingPromises.delete(key);
+        }
       }
     })();
 
@@ -435,7 +595,7 @@ export class AudioManager {
   }
 
   private startBufferBgm(ctx: AudioContext, key: BgmKey, buffer: AudioBuffer): void {
-    if (!this.bgmGain) return;
+    if (!this.bgmGain || ctx.state !== 'running') return;
 
     this.fadeOutActiveBgm(BGM_CROSSFADE_SECONDS);
 
@@ -445,7 +605,7 @@ export class AudioManager {
 
     const trackGain = ctx.createGain();
     const now = ctx.currentTime;
-    trackGain.gain.setValueAtTime(0.0001, now);
+    trackGain.gain.setValueAtTime(0.001, now);
     trackGain.gain.linearRampToValueAtTime(1.0, now + BGM_CROSSFADE_SECONDS);
 
     source.connect(trackGain);
@@ -479,7 +639,7 @@ export class AudioManager {
   }
 
   private startProceduralBgm(ctx: AudioContext, key: BgmKey): void {
-    if (!this.bgmGain) return;
+    if (!this.bgmGain || ctx.state !== 'running') return;
     this.fadeOutActiveBgm(0.4);
 
     const handle = this.procedural.startBgm(ctx, this.bgmGain, key);
@@ -519,17 +679,42 @@ export class AudioManager {
   }
 
   private async tryResumeContext(): Promise<void> {
-    if (!this.ctx || this.destroyed || this.isSuspended()) return;
-    if (this.ctx.state === 'suspended') {
+    const ctx = this.ensureContext();
+    if (!ctx || this.destroyed || this.isSuspended()) return;
+
+    if (ctx.state === 'suspended') {
       try {
-        await this.ctx.resume();
-        // If a BGM was requested while locked, ensure it is playing cleanly now
-        if (this.desiredBgmKey && !this.activeBgm) {
-          this.playBgm(this.desiredBgmKey);
-        }
+        await ctx.resume();
       } catch {
         // Browser still requires user gesture
+        return;
       }
+    }
+
+    if (this.destroyed || !this.ctx || this.ctx.state !== 'running') return;
+
+    this.updateGainNodes();
+
+    // Play a 1-sample silent buffer once to guarantee audio hardware unlock on mobile WebViews
+    if (!this.silentUnlocked) {
+      this.silentUnlocked = true;
+      try {
+        const silent = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {
+        // ignore
+      }
+    }
+
+    // Start (or upgrade) the desired BGM immediately upon unlock
+    if (
+      this.desiredBgmKey &&
+      (!this.activeBgm || this.activeBgm.key !== this.desiredBgmKey)
+    ) {
+      this.playBgm(this.desiredBgmKey);
     }
   }
 
@@ -549,6 +734,7 @@ export class AudioManager {
   private attachUnlockListeners(): void {
     if (typeof window === 'undefined' || this.unlockHandler) return;
     this.unlockHandler = () => {
+      if (this.destroyed) return;
       void this.tryResumeContext().then(() => {
         if (this.ctx && this.ctx.state === 'running') {
           this.detachUnlockListeners();
@@ -556,16 +742,20 @@ export class AudioManager {
       });
     };
 
-    window.addEventListener('pointerdown', this.unlockHandler, { passive: true });
-    window.addEventListener('keydown', this.unlockHandler, { passive: true });
-    window.addEventListener('touchstart', this.unlockHandler, { passive: true });
+    // Capture phase ensures AudioContext unlocks BEFORE React button onClick handlers fire
+    for (const evt of UNLOCK_EVENTS) {
+      window.addEventListener(evt, this.unlockHandler, {
+        capture: true,
+        passive: true,
+      });
+    }
   }
 
   private detachUnlockListeners(): void {
     if (typeof window === 'undefined' || !this.unlockHandler) return;
-    window.removeEventListener('pointerdown', this.unlockHandler);
-    window.removeEventListener('keydown', this.unlockHandler);
-    window.removeEventListener('touchstart', this.unlockHandler);
+    for (const evt of UNLOCK_EVENTS) {
+      window.removeEventListener(evt, this.unlockHandler, { capture: true });
+    }
     this.unlockHandler = null;
   }
 
@@ -583,6 +773,12 @@ export class AudioManager {
     if (typeof document === 'undefined' || !this.visibilityHandler) return;
     document.removeEventListener('visibilitychange', this.visibilityHandler);
     this.visibilityHandler = null;
+  }
+
+  private exposeDebugHandle(): void {
+    if (typeof globalThis !== 'undefined') {
+      (globalThis as Record<string, unknown>).__kingdomAudio = this;
+    }
   }
 }
 

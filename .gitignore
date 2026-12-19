@@ -34,6 +34,9 @@ apps/client/android/.gradle/
 apps/client/android/build/
 apps/client/android/local.properties
 
+# Raw external asset archives (keep locally, track only processed assets in apps/client/public/assets/)
+assets-packs/
+
 # OS / Editor
 .DS_Store
 Thumbs.db
