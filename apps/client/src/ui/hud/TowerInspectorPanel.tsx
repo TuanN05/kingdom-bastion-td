@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   ArrowUpCircle,
   Coins,
@@ -31,6 +31,7 @@ interface TowerInspectorPanelProps {
   onSell: (towerInstanceId: string) => void;
   onCyclePriority: (towerInstanceId: string, nextPriority: TargetPriority) => void;
   onSetRally: (towerInstanceId: string) => void;
+  onPreviewUpgradeRange?: (range: number | null) => void;
   onClose: () => void;
 }
 
@@ -52,8 +53,14 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
   onSell,
   onCyclePriority,
   onSetRally,
+  onPreviewUpgradeRange,
   onClose,
 }) => {
+  useEffect(() => {
+    return () => {
+      onPreviewUpgradeRange?.(null);
+    };
+  }, [onPreviewUpgradeRange]);
   const def = TOWERS[tower.towerId];
   const isBarracks = def.baseType === 'barracks';
   const nextUpgrades = def.upgradesTo.map((id) => ({
@@ -244,8 +251,14 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
                   key={upg.id}
                   type="button"
                   disabled={!affordable}
+                  onMouseEnter={() => onPreviewUpgradeRange?.(upg.range)}
+                  onMouseLeave={() => onPreviewUpgradeRange?.(null)}
+                  onFocus={() => onPreviewUpgradeRange?.(upg.range)}
+                  onBlur={() => onPreviewUpgradeRange?.(null)}
+                  onTouchStart={() => onPreviewUpgradeRange?.(upg.range)}
                   onClick={() => {
                     haptics.impactMedium();
+                    onPreviewUpgradeRange?.(null);
                     onUpgrade(tower.instanceId, upg.id);
                   }}
                   className={`flex flex-col justify-between rounded-xl border text-left transition ${

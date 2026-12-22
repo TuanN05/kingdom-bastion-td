@@ -6,12 +6,15 @@ import {
   LOGICAL_WIDTH,
   MAP_LIST,
   generateEndlessWave,
+  getSmoothPathMetadata,
+  pointToPolylineDistance,
   type MapDefinition,
   type Vec2,
 } from '../packages/shared/src/index.js';
 
 const MIN_SLOT_SPACING = 72;
 const MIN_ROAD_CLEARANCE = 44;
+const MIN_SMOOTH_ROAD_CLEARANCE = 52;
 const MAX_ROAD_DISTANCE = 170;
 const MIN_BUILD_SLOTS = 8;
 const MAX_BUILD_SLOTS = 12;
@@ -20,29 +23,31 @@ function dist(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function pointToSegmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return dist(p, a);
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
-  const projX = a.x + t * dx;
-  const projY = a.y + t * dy;
-  return Math.hypot(p.x - projX, p.y - projY);
-}
-
-function minDistanceToPaths(p: Vec2, map: MapDefinition): number {
+function minDistanceToRawPaths(p: Vec2, map: MapDefinition): number {
   let minDist = Infinity;
   for (const path of map.paths) {
-    for (let i = 0; i < path.waypoints.length - 1; i++) {
-      const d = pointToSegmentDistance(p, path.waypoints[i], path.waypoints[i + 1]);
-      if (d < minDist) minDist = d;
-    }
+    const d = pointToPolylineDistance(p, path.waypoints);
+    if (d < minDist) minDist = d;
   }
   return minDist;
 }
 
-export function validateMap(map: MapDefinition): string[] {
+function minDistanceToSmoothedPaths(p: Vec2, smoothedPaths: ReadonlyArray<ReadonlyArray<Vec2>>): number {
+  let minDist = Infinity;
+  for (const poly of smoothedPaths) {
+    const d = pointToPolylineDistance(p, poly);
+    if (d < minDist) minDist = d;
+  }
+  return minDist;
+}
+
+export function validateMap(map: MapDefinition): {
+  errors: string[];
+  minRawRoadDist: number;
+  minSmoothRoadDist: number;
+  maxRoadDist: number;
+  maxSmoothTurnDeg: number;
+} {
   const errors: string[] = [];
   const safeMinY = HUD_TOP_SAFE_MARGIN;
   const safeMaxY = LOGICAL_HEIGHT - HUD_BOTTOM_SAFE_MARGIN;
@@ -51,11 +56,14 @@ export function validateMap(map: MapDefinition): string[] {
     errors.push(`Map ${map.id} must be ${LOGICAL_WIDTH}x${LOGICAL_HEIGHT}, got ${map.width}x${map.height}`);
   }
 
-  // Validate paths
+  // Validate paths & build smoothed metadata
   if (map.paths.length === 0) {
     errors.push(`Map ${map.id} has no paths`);
   }
   const pathIds = new Set<string>();
+  const smoothedPaths: Vec2[][] = [];
+  let maxSmoothTurnDeg = 0;
+
   for (const path of map.paths) {
     if (pathIds.has(path.id)) {
       errors.push(`Map ${map.id} has duplicate pathId "${path.id}"`);
@@ -75,6 +83,23 @@ export function validateMap(map: MapDefinition): string[] {
       }
       if (i > 0 && dist(path.waypoints[i - 1], wp) < 1) {
         errors.push(`Map ${map.id} path "${path.id}" has zero-length segment at waypoint[${i}]`);
+      }
+    }
+
+    const meta = getSmoothPathMetadata(path.waypoints);
+    smoothedPaths.push(meta.points);
+    if (meta.maxTurnAngleDeg > maxSmoothTurnDeg) {
+      maxSmoothTurnDeg = meta.maxTurnAngleDeg;
+    }
+
+    // Verify all smoothed points remain inside safe HUD bounds too
+    for (let i = 0; i < meta.points.length; i++) {
+      const sp = meta.points[i];
+      if (sp.x < -0.01 || sp.x > LOGICAL_WIDTH + 0.01 || sp.y < safeMinY - 0.01 || sp.y > safeMaxY + 0.01) {
+        errors.push(
+          `Map ${map.id} smoothed path "${path.id}" point[${i}] (${sp.x.toFixed(1)}, ${sp.y.toFixed(1)}) out of safe HUD bounds`,
+        );
+        break;
       }
     }
   }
@@ -97,6 +122,10 @@ export function validateMap(map: MapDefinition): string[] {
   }
 
   const slotIds = new Set<string>();
+  let minRawRoadDist = Infinity;
+  let minSmoothRoadDist = Infinity;
+  let maxRoadDist = 0;
+
   for (let i = 0; i < map.buildSlots.length; i++) {
     const slot = map.buildSlots[i];
     if (slotIds.has(slot.id)) {
@@ -110,15 +139,25 @@ export function validateMap(map: MapDefinition): string[] {
       );
     }
 
-    const roadDist = minDistanceToPaths(slot, map);
-    if (roadDist < MIN_ROAD_CLEARANCE) {
+    const rawRoadDist = minDistanceToRawPaths(slot, map);
+    const smoothRoadDist = minDistanceToSmoothedPaths(slot, smoothedPaths);
+    minRawRoadDist = Math.min(minRawRoadDist, rawRoadDist);
+    minSmoothRoadDist = Math.min(minSmoothRoadDist, smoothRoadDist);
+    maxRoadDist = Math.max(maxRoadDist, rawRoadDist);
+
+    if (rawRoadDist < MIN_ROAD_CLEARANCE) {
       errors.push(
-        `Map ${map.id} slot "${slot.id}" (${slot.x}, ${slot.y}) collides with road (dist=${roadDist.toFixed(1)}px < ${MIN_ROAD_CLEARANCE}px)`,
+        `Map ${map.id} slot "${slot.id}" (${slot.x}, ${slot.y}) collides with raw road (dist=${rawRoadDist.toFixed(1)}px < ${MIN_ROAD_CLEARANCE}px)`,
       );
     }
-    if (roadDist > MAX_ROAD_DISTANCE) {
+    if (smoothRoadDist < MIN_SMOOTH_ROAD_CLEARANCE) {
       errors.push(
-        `Map ${map.id} slot "${slot.id}" (${slot.x}, ${slot.y}) is too far from any road (dist=${roadDist.toFixed(1)}px > ${MAX_ROAD_DISTANCE}px)`,
+        `Map ${map.id} slot "${slot.id}" (${slot.x}, ${slot.y}) collides with smoothed road (dist=${smoothRoadDist.toFixed(1)}px < ${MIN_SMOOTH_ROAD_CLEARANCE}px)`,
+      );
+    }
+    if (rawRoadDist > MAX_ROAD_DISTANCE) {
+      errors.push(
+        `Map ${map.id} slot "${slot.id}" (${slot.x}, ${slot.y}) is too far from any road (dist=${rawRoadDist.toFixed(1)}px > ${MAX_ROAD_DISTANCE}px)`,
       );
     }
 
@@ -181,33 +220,36 @@ export function validateMap(map: MapDefinition): string[] {
     }
   }
 
-  return errors;
+  return {
+    errors,
+    minRawRoadDist,
+    minSmoothRoadDist,
+    maxRoadDist,
+    maxSmoothTurnDeg,
+  };
 }
 
 function main(): void {
   let totalErrors = 0;
 
   for (const map of MAP_LIST) {
-    const errs = validateMap(map);
+    const res = validateMap(map);
     const minSlotDist = Math.min(
       ...map.buildSlots.flatMap((s, i) =>
         map.buildSlots.slice(i + 1).map((o) => dist(s, o)),
       ),
     );
-    const roadDists = map.buildSlots.map((s) => minDistanceToPaths(s, map));
-    const minRoad = Math.min(...roadDists);
-    const maxRoad = Math.max(...roadDists);
 
-    if (errs.length === 0) {
+    if (res.errors.length === 0) {
       console.log(
-        `[PASS] ${map.id.padEnd(8)} | ${map.name.padEnd(17)} | paths=${map.paths.length} | slots=${String(map.buildSlots.length).padStart(2)} | waves=${String(map.waves.length).padStart(2)}${map.isEndless ? '+' : ' '} | slotSpacing>=${minSlotDist.toFixed(0)}px | roadDist=${minRoad.toFixed(0)}..${maxRoad.toFixed(0)}px`,
+        `[PASS] ${map.id.padEnd(8)} | ${map.name.padEnd(17)} | paths=${map.paths.length} | slots=${String(map.buildSlots.length).padStart(2)} | waves=${String(map.waves.length).padStart(2)}${map.isEndless ? '+' : ' '} | slotSpacing>=${minSlotDist.toFixed(0)}px | rawDist>=${res.minRawRoadDist.toFixed(0)}px | smoothDist>=${res.minSmoothRoadDist.toFixed(0)}px | maxTurn=${res.maxSmoothTurnDeg.toFixed(1)}deg`,
       );
     } else {
       console.error(`[FAIL] ${map.id} (${map.name}):`);
-      for (const e of errs) {
+      for (const e of res.errors) {
         console.error(`  - ${e}`);
       }
-      totalErrors += errs.length;
+      totalErrors += res.errors.length;
     }
   }
 
@@ -215,7 +257,7 @@ function main(): void {
     console.error(`\nMap validation failed with ${totalErrors} error(s).`);
     process.exit(1);
   }
-  console.log(`\nAll ${MAP_LIST.length} maps validated successfully.`);
+  console.log(`\nAll ${MAP_LIST.length} maps validated successfully (raw & smoothed paths).`);
 }
 
 main();

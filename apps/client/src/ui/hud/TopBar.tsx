@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FastForward,
   Heart,
@@ -35,6 +35,39 @@ export const TopBar: React.FC<TopBarProps> = ({
     : `Wave ${snapshot.currentWave} / ${snapshot.totalWaves}`;
 
   const livesLow = snapshot.lives <= 5;
+  const displayedGold = Math.floor(snapshot.gold);
+  const prevGoldRef = useRef(displayedGold);
+  const popTimerRef = useRef<number | null>(null);
+  const [goldPopping, setGoldPopping] = useState(false);
+
+  useEffect(() => {
+    if (displayedGold > prevGoldRef.current) {
+      setGoldPopping(false);
+      if (popTimerRef.current !== null) {
+        window.clearTimeout(popTimerRef.current);
+      }
+      // Restart CSS animation on next frame without remounting the coin image
+      const raf = window.requestAnimationFrame(() => {
+        setGoldPopping(true);
+        popTimerRef.current = window.setTimeout(() => {
+          setGoldPopping(false);
+          popTimerRef.current = null;
+        }, 340);
+      });
+      prevGoldRef.current = displayedGold;
+      return () => window.cancelAnimationFrame(raf);
+    }
+    prevGoldRef.current = displayedGold;
+    return undefined;
+  }, [displayedGold]);
+
+  useEffect(() => {
+    return () => {
+      if (popTimerRef.current !== null) {
+        window.clearTimeout(popTimerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 safe-top safe-left safe-right">
@@ -42,7 +75,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Left: Core Resource Pills */}
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* Gold */}
-          <div className="kb-hud-pill flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 sm:px-3">
+          <div
+            className={`kb-hud-pill flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 sm:px-3 transition-transform ${
+              goldPopping ? 'animate-kb-coin-pop border-amber-300' : ''
+            }`}
+          >
             <AssetIcon
               src="/assets/icons/gold.png"
               alt="Gold"
@@ -50,7 +87,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               fallback={<Coins className="h-4 w-4 text-amber-400" />}
             />
             <span className="font-mono text-sm font-extrabold text-amber-300 sm:text-base">
-              {Math.floor(snapshot.gold)}
+              {displayedGold}
             </span>
           </div>
 

@@ -34,9 +34,13 @@ import {
   getBattleStartingGold,
   getEffectiveTowerCost,
   getEndlessEnemyHpMultiplier,
+  getSmoothPathMetadata,
   getTowerTotalInvestedCost,
+  pointToPolylineDistance,
   rollCritical,
+  sampleSmoothPath,
   validateSubmittedRun,
+  type GameEngineEvent,
   type MapDefinition,
   type TechNodeId,
   type Vec2,
@@ -377,5 +381,111 @@ describe('Anti-Cheat Run Validator', () => {
       clientVersion: '1.0.0',
     });
     expect(fakeVictory.valid).toBe(false);
+  });
+});
+
+describe('Smooth Organic Spline Paths & Combat Juice Events', () => {
+  it('preserves exact start and end points and rounds sharp corners smoothly', () => {
+    const raw: Vec2[] = [
+      { x: 0, y: 200 },
+      { x: 200, y: 200 },
+      { x: 200, y: 400 },
+      { x: 400, y: 400 },
+    ];
+
+    const smoothed = sampleSmoothPath(raw, 42, 8);
+    expect(smoothed.length).toBeGreaterThan(raw.length);
+    expect(smoothed[0]).toEqual(raw[0]);
+    expect(smoothed[smoothed.length - 1]).toEqual(raw[raw.length - 1]);
+
+    const meta = getSmoothPathMetadata(raw, 42, 8);
+    // Raw 90-degree corners are smoothed into gentle sub-segments (< 20 deg per step)
+    expect(meta.maxTurnAngleDeg).toBeLessThan(20);
+    // Convex hull guarantee: no overshoot outside original bounding box [0..400] x [200..400]
+    for (const pt of meta.points) {
+      expect(pt.x).toBeGreaterThanOrEqual(0);
+      expect(pt.x).toBeLessThanOrEqual(400);
+      expect(pt.y).toBeGreaterThanOrEqual(200);
+      expect(pt.y).toBeLessThanOrEqual(400);
+    }
+    expect(meta.totalLength).toBeGreaterThan(0);
+    expect(meta.totalLength).toBeLessThan(600); // rounded corners are slightly shorter than 200+200+200
+    expect(meta.cumulativeLengths[meta.cumulativeLengths.length - 1]).toBeCloseTo(meta.totalLength, 6);
+  });
+
+  it('handles edge cases cleanly (0-2 waypoints, collinear segments, zero radius)', () => {
+    expect(sampleSmoothPath([])).toEqual([]);
+    expect(sampleSmoothPath([{ x: 10, y: 20 }])).toEqual([{ x: 10, y: 20 }]);
+    const two = [
+      { x: 0, y: 100 },
+      { x: 300, y: 100 },
+    ];
+    expect(sampleSmoothPath(two)).toEqual(two);
+    expect(
+      sampleSmoothPath([
+        { x: 0, y: 100 },
+        { x: 150, y: 100 },
+        { x: 300, y: 100 },
+      ]),
+    ).toEqual([
+      { x: 0, y: 100 },
+      { x: 150, y: 100 },
+      { x: 300, y: 100 },
+    ]);
+  });
+
+  it('keeps all 6 maps build slots at least 52px clear of smoothed paths', () => {
+    for (const map of MAP_LIST) {
+      const smoothedPaths = map.paths.map((p) => sampleSmoothPath(p.waypoints));
+      for (const slot of map.buildSlots) {
+        let minSmoothDist = Infinity;
+        for (const poly of smoothedPaths) {
+          minSmoothDist = Math.min(minSmoothDist, pointToPolylineDistance(slot, poly));
+        }
+        expect(minSmoothDist).toBeGreaterThanOrEqual(52);
+      }
+    }
+  });
+
+  it('supports new combat juice events in GameEngineEvent union', () => {
+    const events: GameEngineEvent[] = [
+      {
+        type: 'PROJECTILE_FIRED',
+        projectileId: 'p1',
+        sourceId: 't1',
+        targetId: 'e1',
+        from: { x: 100, y: 100 },
+        to: { x: 200, y: 150 },
+        projectileKey: 'proj.arrow',
+        sfxKey: 'sfx.arrow',
+        towerId: 'archer_4a',
+        angle: 0.46,
+      },
+      {
+        type: 'MELEE_STRIKE',
+        attackerId: 'hero_1',
+        attackerKind: 'hero',
+        from: { x: 300, y: 300 },
+        to: { x: 330, y: 300 },
+        isCrit: true,
+        isBoss: false,
+      },
+      {
+        type: 'HERO_SKILL_USED',
+        heroId: 'sir_roland',
+        skillName: 'Bastion Slam',
+        position: { x: 300, y: 300 },
+        radius: 85,
+      },
+      {
+        type: 'BOSS_ABILITY',
+        enemyInstanceId: 'boss_1',
+        ability: 'tower_stun',
+        position: { x: 600, y: 360 },
+        radius: 170,
+        targetTowerId: 't1',
+      },
+    ];
+    expect(events).toHaveLength(4);
   });
 });

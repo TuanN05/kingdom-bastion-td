@@ -1,21 +1,24 @@
 # Kingdom Bastion TD — Assets Credits & Licenses
 
-All external assets used in **Kingdom Bastion TD** are verified free open-license works (**CC0 1.0 Public Domain** or **CC-BY 3.0**), processed cleanly into `apps/client/public/assets/` by `tools/import-downloaded-assets.py`.
+All visual and audio assets in **Kingdom Bastion TD** are either original project hand-painted artwork (CC0 1.0) or verified open-license community packs (**CC0 1.0**, **CC-BY 3.0**, **CC-BY-SA 3.0**), processed cleanly into `apps/client/public/assets/` via `tools/build-package-a-assets.py` and `tools/import-downloaded-assets.py`.
 
 ---
 
-## 1. Towers, Structures & Map Environment Props
-- **RTS Pack: Medieval (120+ assets)**
-  - **Author**: Kenney Vleugels (`Kenney.nl`)
-  - **Source**: https://opengameart.org/content/medieval-rts-120
-  - **License**: **CC0 1.0 Universal (Public Domain)**
-  - **Used for**: All 21 tower sprites (`tower.slot`, `tower.archer_1..4b`, `tower.barracks_1..4b`, `tower.mage_1..4b`, `tower.artillery_1..4b`) and scenic medieval trees, pines, rocks, flames, village cottages, and castle gatehouses across all 6 biome maps (`map.map_01`..`map.endless`).
+## 1. Hand-Painted Fantasy Key Art, Towers, Biome Maps, Props & Portraits
+- **Original Kingdom Bastion TD Hand-Painted Master Sheets** (`assets-packs/painted-art/`):
+  - `ui.title_bg` (`1280x720` sunset bastion splash art)
+  - All 21 tower sprites (`tower.slot`, `tower.archer_1..4b`, `tower.barracks_1..4b`, `tower.mage_1..4b`, `tower.artillery_1..4b`, `192x192` RGBA, including dedicated `towers_tier3.jpg` Tier-3 towers, 6 open-top battle bases, 6 rotating `turrets_and_crystals.jpg` turrets/crystals, 4 painterly mini medieval archers, and `topper.rune_seal`)
+  - All 6 smooth-spline biome maps (`map.map_01`..`map.endless`, `1280x720`) composited from hand-painted biome grounds, wagon/basalt roads, trees, snow pines, swamp willows, volcanic rocks, and gatehouse
+  - High-resolution portraits (`portrait.sir_roland`, `portrait.lyra`, `portrait.boss_warlord`, `256x256`) and battlefield props (`prop.bastion_gate`, `prop.spawn_portal`)
+  - Projectiles (`proj.*`) and UI icons (`icon.*`)
+  - Articulated 4× supersampled painterly Hero parts (`apps/client/public/assets/heroes/*.png`: Sir Roland & Lyra bodies, capes, legs, weapons, memorials, and `vfx.hero_cleave` via `tools/build-hero-overhaul.py`)
+  - **License**: Original project assets — **CC0 1.0 Universal (Public Domain)**
 
-## 2. Animated Character, Hero, Ally & Enemy Spritesheets
-- **Calciumtrice Animated Fantasy Spritesheets**
+## 2. Animated Character, Hero, Ally & Enemy Spritesheets (`apps/client/public/assets/sheets/`)
+- **Calciumtrice Animated Fantasy Spritesheets** (enhanced with crisp dark ink outlines)
   - **Author**: Calciumtrice (OpenGameArt)
   - **License**: **CC-BY 3.0** (https://creativecommons.org/licenses/by/3.0/)
-  - **Sources & Usage**:
+  - **Sources**:
     - *Animated Warrior* — https://opengameart.org/content/animated-warrior (`hero.sir_roland`, `ally.soldier`)
     - *Animated Ranger* — https://opengameart.org/content/animated-ranger (`hero.lyra`, `ally.militia`)
     - *Animated Cleric* — https://opengameart.org/content/animated-cleric (`ally.paladin`, `enemy.necromancer`)
@@ -24,50 +27,28 @@ All external assets used in **Kingdom Bastion TD** are verified free open-licens
     - *Animated Skeleton* — https://opengameart.org/content/animated-skeleton (`enemy.wraith`)
     - *Animated Minotaur* — https://opengameart.org/content/animated-minotaur (`enemy.orc_knight`, `enemy.boss_warlord`)
     - *Animated Statue* — https://opengameart.org/content/animated-statue (`enemy.golem`)
-
-- **Flying Dragon Rework (`enemy.wyvern`)**
-  - **Author**: ZaPaper (original Red Dragon), reworked by Jordan Irwin (AntumDeluge) for Stendhal
-  - **Source**: https://opengameart.org/content/flying-dragon-rework
-  - **License**: **CC-BY 3.0**
-
-- **Animated Bat Sprite (`enemy.harpy`)**
-  - **Author**: Bagzie / OpenGameArt community
-  - **Source**: https://opengameart.org/content/bat-sprite
-  - **License**: **CC0 / CC-BY 3.0** (OpenGameArt open license)
-
-- **Dungeon Crawl 32x32 Tiles (`enemy.wolf` base warg sprite)**
-  - **Author**: Dungeon Crawl Stone Soup / RLTiles contributors
-  - **Source**: https://opengameart.org/content/dungeon-crawl-32x32-tiles-supplemental
-  - **License**: **CC0 1.0 Universal (Public Domain)**
-
-- **Explosion Animation Spritesheet (`vfx.explosion_sheet`, 64 frames)**
-  - **Author**: StumpyStrust / OpenGameArt (`boom3.png`)
-  - **Source**: https://opengameart.org/content/explosion-sheet
-  - **License**: **CC0 1.0 Universal (Public Domain)**
+- **Flying Dragon Rework (`enemy.wyvern`)**: ZaPaper & Jordan Irwin (AntumDeluge) — https://opengameart.org/content/flying-dragon-rework (**CC-BY 3.0**)
+- **Animated Bat Sprite (`enemy.harpy`)**: Bagzie / OpenGameArt — https://opengameart.org/content/bat-sprite (**CC0 / CC-BY 3.0**)
+- **Dungeon Crawl 32x32 Tiles (`enemy.wolf` warg base)**: Dungeon Crawl Stone Soup / RLTiles — https://opengameart.org/content/dungeon-crawl-32x32-tiles-supplemental (**CC0 1.0**)
+- **Explosion Animation Sheet (`vfx.explosion_sheet`, 64 frames)**: StumpyStrust (`boom3.png`) — https://opengameart.org/content/explosion-sheet (**CC0 1.0**)
 
 ## 3. Orchestral Medieval Fantasy Background Music (`.ogg`)
-- **`bgm.menu` (`bgm_menu.ogg`) — "Medieval: The Old Tower Inn"**
-  - **Author**: RandomMind (OpenGameArt)
-  - **Source**: https://opengameart.org/content/medieval-the-old-tower-inn
-  - **License**: **CC0 1.0 Universal (Public Domain)**
-- **`bgm.battle` (`bgm_battle.ogg`) — "Battle Theme A"**
-  - **Author**: cynicmusic (`pixelsphere.org`)
-  - **Source**: https://opengameart.org/content/battle-theme-a
-  - **License**: **CC0 1.0 Universal (Public Domain)**
-- **`bgm.boss` (`bgm_boss.ogg`) — "Epic Boss Battle"**
-  - **Author**: Juhani Junkala
-  - **Source**: https://opengameart.org/content/boss-battle-music
-  - **License**: **CC0 1.0 Universal (Public Domain)**
-- **`bgm.victory` (`bgm_victory.ogg`) — "Victory Fanfare"**
-  - **Author**: OpenGameArt contributor (`fanfare1.ogg`)
-  - **Source**: https://opengameart.org/content/victory-fanfare
-  - **License**: **CC0 1.0 Universal (Public Domain)**
-- **`bgm.defeat` (`bgm_defeat.ogg`) — "Game Over Theme II"**
-  - **Author**: Cleyton Kauffman (OpenGameArt)
-  - **Source**: https://opengameart.org/content/game-over-theme-ii
-  - **License**: **CC0 1.0 Universal (Public Domain)**
+- **`bgm.menu`** ("Medieval: The Old Tower Inn") — RandomMind — https://opengameart.org/content/medieval-the-old-tower-inn (**CC0 1.0**)
+- **`bgm.battle`** ("Battle Theme A") — cynicmusic (`pixelsphere.org`) — https://opengameart.org/content/battle-theme-a (**CC0 1.0**)
+- **`bgm.boss`** ("Epic Boss Battle") — Juhani Junkala — https://opengameart.org/content/boss-battle-music (**CC0 1.0**)
+- **`bgm.victory`** ("Victory Fanfare") — OpenGameArt contributor (`fanfare1.ogg`) — https://opengameart.org/content/victory-fanfare (**CC0 1.0**)
+- **`bgm.defeat`** ("Game Over Theme II") — Cleyton Kauffman — https://opengameart.org/content/game-over-theme-ii (**CC0 1.0**)
 
-## 4. Original Project Assets (Title Splash, Projectiles, UI Icons, SFX)
-- **`ui.title_bg`, `proj.*`, `icon.*`, and `sfx.*.wav` (14 sound effects)**:
-  - **Origin**: Original stylized artwork and synthesized audio created in-repo (`tools/generate-assets.py`)
-  - **License**: **CC0 1.0 Universal (Public Domain)**
+## 4. Real Recorded Foley Sound Effects (`apps/client/public/assets/audio/sfx_*`)
+- **50 RPG Sound Effects (Kenney.nl)** — https://opengameart.org/content/50-rpg-sound-effects (**CC0 1.0**)
+  - Used for: `sfx.build` (`chop.ogg`), `sfx.sell` (`handleCoins.ogg`), `sfx.sword` (`knifeSlice.ogg`), `sfx.crit` (`knifeSlice2.ogg`)
+- **Fantasy Sound Effects Library (Little Robot Sound Factory)** — https://opengameart.org/content/fantasy-sound-effects-library (**CC-BY 3.0**)
+  - Used for: `sfx.magic` (`Spell_01.mp3`), `sfx.upgrade` (`Jingle_Achievement_00.mp3`), `sfx.enemy_die` (`Goblin_01.mp3`), `sfx.wave_start` (`Dragon_Growl_00.mp3`), `sfx.life_lost` (`Trap_01.mp3`), `sfx.meteor` (`Spell_04.mp3`), `sfx.ui_click` (`Menu_Select_00.mp3`), `sfx.coin_collect` (`Pickup_Gold_00.mp3`)
+- **RPG Sound Pack (artisticdude)** — https://opengameart.org/content/rpg-sound-pack (**CC0 1.0**)
+  - Used for: `sfx.reinforcements` (`sword-unsheathe2.wav`)
+- **Bow & Arrow Shot** — https://opengameart.org/content/bow-arrow-shot (**CC-BY-SA 3.0**)
+  - Used for: `sfx.arrow` (`shoot.ogg`)
+- **2 High Quality Explosions** — https://opengameart.org/content/2-high-quality-explosions (**CC-BY 3.0**)
+  - Used for: `sfx.cannon` (`exp.mp3.ogg`)
+- **Spell Sounds / Zap Pack** — https://opengameart.org/content/spell-sounds-starter-pack (**CC0 / CC-BY 3.0**)
+  - Used for: `sfx.lightning` (`zap2e.ogg`)

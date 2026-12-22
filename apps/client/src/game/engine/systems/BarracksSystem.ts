@@ -303,6 +303,14 @@ export function updateBarracksSystem(ctx: SimContext, dt: number): void {
         if (ally.attackTimer <= 0) {
           ally.attackTimer = ally.attackCooldown;
           const isCrit = rollCritical(ally.critChance, ctx.rng());
+          ctx.events.emit({
+            type: 'MELEE_STRIKE',
+            attackerId: ally.instanceId,
+            attackerKind: 'ally',
+            from: { x: ally.x, y: ally.y },
+            to: { x: target.x, y: target.y },
+            isCrit,
+          });
           applyDamageToEnemy(ctx, target, {
             sourceId: ally.instanceId,
             sourceTowerId: ally.towerInstanceId,
@@ -319,6 +327,14 @@ export function updateBarracksSystem(ctx: SimContext, dt: number): void {
           target.meleeTimer -= dt;
           if (target.meleeTimer <= 0) {
             target.meleeTimer = target.meleeCooldown;
+            ctx.events.emit({
+              type: 'MELEE_STRIKE',
+              attackerId: target.instanceId,
+              attackerKind: 'enemy',
+              from: { x: target.x, y: target.y },
+              to: { x: ally.x, y: ally.y },
+              isBoss: target.isBoss,
+            });
             // Assassin dodge check
             const dodged = ally.dodgeChance > 0 && ctx.rng() < ally.dodgeChance;
             if (!dodged) {

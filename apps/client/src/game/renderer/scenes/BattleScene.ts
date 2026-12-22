@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
+  sampleSmoothPath,
   type GameEngineEvent,
   type MapDefinition,
   type Vec2,
@@ -9,6 +10,7 @@ import {
 import type { RenderState } from '../../engine';
 import { BIOME_PALETTES, type BattleSceneBridge } from '../types';
 import { CameraInputController } from '../input/CameraInputController';
+import { AmbientWeather } from '../vfx/AmbientWeather';
 import { VfxPool } from '../vfx/VfxPool';
 import {
   AllyViewManager,
@@ -17,6 +19,7 @@ import {
   HeroView,
   ProjectileViewManager,
   TowerViewManager,
+  drawDashedCircle,
   drawDashedLine,
 } from '../views/EntityViews';
 import { BATTLE_SCENE_KEY } from './PreloadScene';
@@ -25,14 +28,19 @@ interface PortalVisual {
   x: number;
   y: number;
   dirAngle: number;
+  propSprite?: Phaser.GameObjects.Image;
   glow: Phaser.GameObjects.Image;
   ring: Phaser.GameObjects.Image;
+  sparkTimer: number;
 }
 
 interface GateVisual {
   x: number;
   y: number;
+  propSprite?: Phaser.GameObjects.Image;
   glow: Phaser.GameObjects.Image;
+  torchLeft: Phaser.GameObjects.Image;
+  torchRight: Phaser.GameObjects.Image;
   flashTimer: number;
 }
 
@@ -46,6 +54,7 @@ export class BattleScene extends Phaser.Scene {
   private bridge: BattleSceneBridge;
   private cameraInput!: CameraInputController;
   private vfx!: VfxPool;
+  private weather!: AmbientWeather;
 
   private slotViews!: BuildSlotViewManager;
   private towerViews!: TowerViewManager;
@@ -59,6 +68,7 @@ export class BattleScene extends Phaser.Scene {
   private portalDecorGraphics!: Phaser.GameObjects.Graphics;
   private overlayGraphics!: Phaser.GameObjects.Graphics;
 
+  private smoothPaths: Vec2[][] = [];
   private portals: PortalVisual[] = [];
   private gates: GateVisual[] = [];
   private unsubscribeEngine: (() => void) | null = null;
@@ -86,6 +96,9 @@ export class BattleScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor('#0f172a');
 
+    // Pre-compute canonical quadratic Bezier smoothed paths matching engine + painted maps 1:1
+    this.smoothPaths = map.paths.map((p) => sampleSmoothPath(p.waypoints));
+
     // Map background image
     this.add
       .image(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2, map.backgroundKey)
@@ -95,7 +108,7 @@ export class BattleScene extends Phaser.Scene {
     // Decorative subtle path trim, prep-phase path preview, portals, and bastion gate
     this.pathDecorGraphics = this.add.graphics().setDepth(DEPTH_PATH_DECOR);
     this.pathPreviewGraphics = this.add.graphics().setDepth(DEPTH_PATH_PREVIEW);
-    this.portalDecorGraphics = this.add.graphics().setDepth(DEPTH_PORTALS + 1);
+    this.portalDecorGraphics = this.add.graphics().setDepth(DEPTH_PORTALS + 2);
     this.overlayGraphics = this.add.graphics().setDepth(DEPTH_TACTICAL_OVERLAY);
 
     this.drawPathOverlay(map);
@@ -103,11 +116,12 @@ export class BattleScene extends Phaser.Scene {
 
     // Sub-managers
     this.vfx = new VfxPool(this);
+    this.weather = new AmbientWeather(this, map.biome);
     this.slotViews = new BuildSlotViewManager(this, map.buildSlots);
-    this.towerViews = new TowerViewManager(this);
-    this.enemyViews = new EnemyViewManager(this);
+    this.towerViews = new TowerViewManager(this, this.vfx);
+    this.enemyViews = new EnemyViewManager(this, this.vfx);
     this.allyViews = new AllyViewManager(this, this.vfx);
-    this.heroView = new HeroView(this);
+    this.heroView = new HeroView(this, this.vfx);
     this.projectileViews = new ProjectileViewManager(this, this.vfx);
 
     // Camera + PC/Touch input
@@ -155,6 +169,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.syncFromRenderState(state, dt);
     this.vfx.update(dt);
+    this.weather.update(dt);
   }
 
   public worldToScreen(x: number, y: number): { x: number; y: number } {
@@ -177,7 +192,7 @@ export class BattleScene extends Phaser.Scene {
     this.towerViews.sync(state.towers, selectedTowerId, state.elapsedTime, dt);
     this.enemyViews.sync(state.enemies, state.elapsedTime, dt);
     this.allyViews.sync(state.allies, state.elapsedTime);
-    this.heroView.sync(state.hero, state.elapsedTime);
+    this.heroView.sync(state.hero, state.elapsedTime, dt);
     this.projectileViews.sync(state.projectiles);
     this.vfx.syncGroundZones(state.groundZones, state.elapsedTime);
 
@@ -276,37 +291,67 @@ export class BattleScene extends Phaser.Scene {
         this.vfx.spawnBuildDust(event.position.x, event.position.y, false);
         break;
       case 'TOWER_UPGRADED':
-        this.vfx.spawnBuildDust(event.position.x, event.position.y, true);
+        this.towerViews.triggerUpgrade(event.instanceId);
+        this.vfx.spawnUpgradeBeam(event.position.x, event.position.y);
         break;
       case 'TOWER_SOLD':
         this.vfx.spawnSellBurst(event.position.x, event.position.y, event.refund);
         break;
-      case 'PROJECTILE_FIRED':
-        this.towerViews.triggerRecoil(event.sourceId);
-        if (event.projectileKey === 'proj.lightning') {
-          this.vfx.spawnBurst(event.from.x, event.from.y - 18, {
-            count: 5,
-            color: 0x38bdf8,
-            texture: 'vfx.spark',
-            speedMin: 25,
-            speedMax: 75,
-            scaleStart: 0.4,
-            duration: 0.2,
-            gravity: 0,
-          });
-        } else if (event.projectileKey === 'proj.cannonball') {
-          this.vfx.spawnBurst(event.from.x, event.from.y - 16, {
-            count: 6,
-            color: 0xfb923c,
-            texture: 'vfx.smoke',
-            speedMin: 20,
-            speedMax: 65,
-            scaleStart: 0.45,
-            scaleEnd: 0.85,
-            duration: 0.32,
-            gravity: -25,
-          });
+      case 'PROJECTILE_FIRED': {
+        const angle =
+          event.angle ?? Math.atan2(event.to.y - event.from.y, event.to.x - event.from.x);
+        if (event.sourceId.startsWith('hero:')) {
+          this.heroView.triggerAttack(angle);
+        } else {
+          this.towerViews.triggerAttack(event.sourceId, angle);
         }
+        const muzzle = event.sourceId.startsWith('hero:')
+          ? { x: event.from.x + Math.cos(angle) * 20, y: event.from.y - 34 + Math.sin(angle) * 12 }
+          : this.towerViews.getMuzzleWorldPos(event.sourceId, event.from, angle);
+
+        if (event.projectileKey === 'proj.lightning') {
+          this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'tesla');
+        } else if (event.projectileKey === 'proj.cannonball') {
+          this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'artillery');
+        } else if (event.projectileKey === 'proj.frost_bolt') {
+          this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'frost');
+        } else if (event.projectileKey === 'proj.magic_bolt') {
+          this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'mage');
+        } else if (
+          event.projectileKey === 'proj.arrow' ||
+          event.projectileKey === 'proj.venom_arrow'
+        ) {
+          this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'archer');
+        }
+        break;
+      }
+      case 'MELEE_STRIKE': {
+        if (event.attackerKind === 'hero') {
+          const strikeAngle = Math.atan2(event.to.y - event.from.y, event.to.x - event.from.x);
+          this.heroView.triggerAttack(strikeAngle);
+        }
+        const slashColor =
+          event.attackerKind === 'hero'
+            ? 0xfbbf24
+            : event.attackerKind === 'ally'
+              ? 0x38bdf8
+              : event.isBoss
+                ? 0xef4444
+                : 0xf87171;
+        const slashScale = event.isBoss ? 1.55 : event.isCrit ? 1.3 : 1.0;
+        this.vfx.spawnMeleeSlash(event.from, event.to, slashColor, slashScale);
+        break;
+      }
+      case 'HERO_SKILL_USED':
+        this.heroView.triggerSkill(event.position, event.radius);
+        break;
+      case 'BOSS_ABILITY':
+        this.vfx.spawnBossAbilityVfx(
+          event.ability,
+          event.position.x,
+          event.position.y,
+          event.radius,
+        );
         break;
       case 'DAMAGE_DEALT':
         if (this.bridge.getShowDamageNumbers()) {
@@ -318,17 +363,20 @@ export class BattleScene extends Phaser.Scene {
             event.isCrit,
           );
         }
+        this.enemyViews.triggerHitJolt(event.targetId, event.isCrit);
         if (event.isCrit) {
           this.vfx.spawnBurst(event.position.x, event.position.y - 6, {
-            count: 6,
+            count: 7,
             color: 0xfde047,
             texture: 'vfx.spark',
-            speedMin: 45,
-            speedMax: 110,
-            scaleStart: 0.45,
+            speedMin: 48,
+            speedMax: 120,
+            scaleStart: 0.48,
             duration: 0.3,
             gravity: 30,
+            additive: true,
           });
+          this.cameras.main.shake(70, 0.0022);
         } else if (event.damageType === 'magic') {
           this.vfx.spawnBurst(event.position.x, event.position.y - 6, {
             count: 4,
@@ -336,9 +384,10 @@ export class BattleScene extends Phaser.Scene {
             texture: 'vfx.spark',
             speedMin: 25,
             speedMax: 70,
-            scaleStart: 0.32,
+            scaleStart: 0.34,
             duration: 0.26,
             gravity: 0,
+            additive: true,
           });
         }
         break;
@@ -389,18 +438,18 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'SPELL_CAST':
         if (event.spellId === 'meteor_strike') {
-          // Highlight the locked impact zone immediately; engine's meteor projectiles drive the skyfall + explosions
-          this.vfx.spawnRing(event.target.x, event.target.y, 0xf97316, event.radius, 0.55, 0.9);
-          this.vfx.spawnRing(event.target.x, event.target.y, 0xfef08a, event.radius * 0.65, 0.45, 0.8);
+          this.vfx.spawnRing(event.target.x, event.target.y, 0xf97316, event.radius, 0.55, 0.92);
+          this.vfx.spawnRing(event.target.x, event.target.y, 0xfef08a, event.radius * 0.65, 0.45, 0.85);
         } else if (event.spellId === 'reinforcements') {
           this.vfx.spawnReinforcementsVfx(event.target.x, event.target.y, event.radius);
         }
         break;
       case 'HERO_MOVED':
+        this.heroView.setMoveBeacon(event.target);
         this.vfx.spawnMoveMarker(event.target.x, event.target.y, 0xfbbf24);
         break;
       case 'HERO_RESPAWNED':
-        this.vfx.spawnReinforcementsVfx(event.position.x, event.position.y, 46);
+        this.heroView.triggerRespawn();
         break;
       default:
         break;
@@ -411,54 +460,73 @@ export class BattleScene extends Phaser.Scene {
     const palette = BIOME_PALETTES[map.biome];
     this.pathDecorGraphics.clear();
 
-    // Very subtle edge & center road highlight aligned to exact canonical waypoints
-    for (const path of map.paths) {
-      if (path.waypoints.length < 2) continue;
+    // Very subtle smoothed road rim highlight aligned 1:1 with curved painted roads
+    for (const pts of this.smoothPaths) {
+      if (pts.length < 2) continue;
 
-      this.pathDecorGraphics.lineStyle(46, palette.roadBorder, 0.14);
-      this.strokePath(this.pathDecorGraphics, path.waypoints);
+      this.pathDecorGraphics.lineStyle(46, palette.roadBorder, 0.09);
+      this.strokePath(this.pathDecorGraphics, pts);
 
-      this.pathDecorGraphics.lineStyle(34, palette.roadFill, 0.1);
-      this.strokePath(this.pathDecorGraphics, path.waypoints);
-
-      this.pathDecorGraphics.lineStyle(2, palette.roadCenter, 0.16);
-      this.strokePath(this.pathDecorGraphics, path.waypoints);
+      this.pathDecorGraphics.lineStyle(2, palette.roadCenter, 0.12);
+      this.strokePath(this.pathDecorGraphics, pts);
     }
   }
 
   private createPortalsAndGates(map: MapDefinition): void {
     const palette = BIOME_PALETTES[map.biome];
+    const hasPortalProp = this.textures.exists('prop.spawn_portal');
+    const hasGateProp = this.textures.exists('prop.bastion_gate');
     const seenSpawns = new Set<string>();
     const seenExits = new Set<string>();
 
-    for (const path of map.paths) {
-      const start = path.waypoints[0];
-      const next = path.waypoints[1];
-      const end = path.waypoints[path.waypoints.length - 1];
+    for (const pts of this.smoothPaths) {
+      const start = pts[0];
+      const next = pts[1];
+      const end = pts[pts.length - 1];
 
       if (start && next) {
         const spawnKey = `${Math.round(start.x / 24)}:${Math.round(start.y / 24)}`;
         if (!seenSpawns.has(spawnKey)) {
           seenSpawns.add(spawnKey);
-          const px = Phaser.Math.Clamp(start.x, 22, LOGICAL_WIDTH - 22);
-          const py = Phaser.Math.Clamp(start.y, 28, LOGICAL_HEIGHT - 28);
+          const px = Phaser.Math.Clamp(start.x, 32, LOGICAL_WIDTH - 32);
+          const py = Phaser.Math.Clamp(start.y, 38, LOGICAL_HEIGHT - 38);
           const dirAngle = Math.atan2(next.y - start.y, next.x - start.x);
 
           const glow = this.add
             .image(px, py, 'vfx.soft_glow')
+            .setBlendMode(Phaser.BlendModes.ADD)
             .setTint(palette.portalColor)
-            .setScale(1.15)
-            .setAlpha(0.65)
+            .setScale(1.35)
+            .setAlpha(0.72)
             .setDepth(DEPTH_PORTALS);
 
           const ring = this.add
             .image(px, py, 'vfx.ring')
+            .setBlendMode(Phaser.BlendModes.ADD)
             .setTint(palette.portalCore)
-            .setScale(0.75)
+            .setScale(0.8)
             .setAlpha(0.85)
-            .setDepth(DEPTH_PORTALS + 0.5);
+            .setDepth(DEPTH_PORTALS + 0.4);
 
-          this.portals.push({ x: px, y: py, dirAngle, glow, ring });
+          let propSprite: Phaser.GameObjects.Image | undefined;
+          if (hasPortalProp) {
+            const tex = this.textures.get('prop.spawn_portal');
+            const srcW = tex?.getSourceImage()?.width ?? 160;
+            propSprite = this.add
+              .image(px, py, 'prop.spawn_portal')
+              .setScale(86 / Math.max(64, srcW))
+              .setDepth(DEPTH_PORTALS + 1);
+          }
+
+          this.portals.push({
+            x: px,
+            y: py,
+            dirAngle,
+            propSprite,
+            glow,
+            ring,
+            sparkTimer: 0.2,
+          });
         }
       }
 
@@ -466,17 +534,53 @@ export class BattleScene extends Phaser.Scene {
         const exitKey = `${Math.round(end.x / 24)}:${Math.round(end.y / 24)}`;
         if (!seenExits.has(exitKey)) {
           seenExits.add(exitKey);
-          const gx = Phaser.Math.Clamp(end.x, 26, LOGICAL_WIDTH - 26);
-          const gy = Phaser.Math.Clamp(end.y, 32, LOGICAL_HEIGHT - 32);
+          const gx = Phaser.Math.Clamp(end.x, 42, LOGICAL_WIDTH - 42);
+          const gy = Phaser.Math.Clamp(end.y, 44, LOGICAL_HEIGHT - 44);
 
           const glow = this.add
             .image(gx, gy, 'vfx.soft_glow')
+            .setBlendMode(Phaser.BlendModes.ADD)
             .setTint(0xfbbf24)
-            .setScale(1.3)
-            .setAlpha(0.55)
+            .setScale(1.4)
+            .setAlpha(0.48)
             .setDepth(DEPTH_PORTALS);
 
-          this.gates.push({ x: gx, y: gy, glow, flashTimer: 0 });
+          let propSprite: Phaser.GameObjects.Image | undefined;
+          if (hasGateProp) {
+            const tex = this.textures.get('prop.bastion_gate');
+            const srcW = tex?.getSourceImage()?.width ?? 160;
+            propSprite = this.add
+              .image(gx, gy - 4, 'prop.bastion_gate')
+              .setScale(106 / Math.max(64, srcW))
+              .setDepth(DEPTH_PORTALS + 1);
+          }
+
+          // Twin flickering warm torchlight ADD glows on both gate piers
+          const torchLeft = this.add
+            .image(gx - 22, gy - 14, 'vfx.soft_glow')
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setTint(0xfb923c)
+            .setScale(0.45)
+            .setAlpha(0.75)
+            .setDepth(DEPTH_PORTALS + 1.5);
+
+          const torchRight = this.add
+            .image(gx + 22, gy - 14, 'vfx.soft_glow')
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setTint(0xfb923c)
+            .setScale(0.45)
+            .setAlpha(0.75)
+            .setDepth(DEPTH_PORTALS + 1.5);
+
+          this.gates.push({
+            x: gx,
+            y: gy,
+            propSprite,
+            glow,
+            torchLeft,
+            torchRight,
+            flashTimer: 0,
+          });
         }
       }
     }
@@ -487,15 +591,41 @@ export class BattleScene extends Phaser.Scene {
     this.portalDecorGraphics.clear();
 
     for (const portal of this.portals) {
-      portal.glow.setScale(1.05 + pulse * 0.25).setAlpha(0.5 + pulse * 0.3);
+      portal.glow.setScale(1.18 + pulse * 0.28).setAlpha(0.54 + pulse * 0.3);
       portal.ring
-        .setRotation(this.visualTime * 2.2)
-        .setScale(0.68 + pulse * 0.14);
+        .setRotation(this.visualTime * 2.4)
+        .setScale(0.72 + pulse * 0.16);
+      if (portal.propSprite) {
+        portal.propSprite.setScale(
+          portal.propSprite.scaleX,
+          portal.propSprite.scaleX * (0.98 + pulse * 0.04),
+        );
+      }
+
+      // Periodically emit drifting dark/violet portal sparks
+      portal.sparkTimer -= dt;
+      if (portal.sparkTimer <= 0 && this.vfx) {
+        portal.sparkTimer = 0.28 + Math.random() * 0.24;
+        this.vfx.spawnBurst(portal.x, portal.y, {
+          count: 1,
+          color: 0xd946ef,
+          texture: 'vfx.spark',
+          speedMin: 18,
+          speedMax: 44,
+          scaleStart: 0.3,
+          scaleEnd: 0.04,
+          duration: 0.55,
+          gravity: -18,
+          additive: true,
+          angleCenter: portal.dirAngle,
+          angleSpread: 1.8,
+        });
+      }
 
       // Animated directional chevron indicating enemy march direction
       const shift = Math.sin(this.visualTime * 5) * 4;
-      const cx = portal.x + Math.cos(portal.dirAngle) * (24 + shift);
-      const cy = portal.y + Math.sin(portal.dirAngle) * (24 + shift);
+      const cx = portal.x + Math.cos(portal.dirAngle) * (30 + shift);
+      const cy = portal.y + Math.sin(portal.dirAngle) * (30 + shift);
       const leftA = portal.dirAngle + Math.PI * 0.78;
       const rightA = portal.dirAngle - Math.PI * 0.78;
 
@@ -507,37 +637,56 @@ export class BattleScene extends Phaser.Scene {
       this.portalDecorGraphics.strokePath();
     }
 
-    // Bastion castle gate crest at path exit
+    // Bastion castle gatehouse at path exit
     for (const gate of this.gates) {
       if (gate.flashTimer > 0) {
         gate.flashTimer = Math.max(0, gate.flashTimer - dt);
       }
       const leaking = gate.flashTimer > 0;
+      const flickerA = 0.7 + 0.3 * Math.sin(this.visualTime * 11.3);
+      const flickerB = 0.7 + 0.3 * Math.cos(this.visualTime * 13.7);
+
       gate.glow
         .setTint(leaking ? 0xef4444 : 0xfbbf24)
-        .setScale(leaking ? 1.7 : 1.15 + pulse * 0.15)
-        .setAlpha(leaking ? 0.85 : 0.42 + pulse * 0.18);
+        .setScale(leaking ? 1.85 : 1.2 + pulse * 0.16)
+        .setAlpha(leaking ? 0.88 : 0.4 + pulse * 0.18);
 
-      // Stylized castle archway / shield emblem
-      const x = gate.x;
-      const y = gate.y;
-      this.portalDecorGraphics.fillStyle(leaking ? 0x991b1b : 0x1e293b, 0.92);
-      this.portalDecorGraphics.fillRoundedRect(x - 16, y - 24, 32, 48, 8);
-      this.portalDecorGraphics.lineStyle(2.5, leaking ? 0xfca5a5 : 0xfbbf24, 0.95);
-      this.portalDecorGraphics.strokeRoundedRect(x - 16, y - 24, 32, 48, 8);
+      gate.torchLeft
+        .setTint(leaking ? 0xef4444 : 0xfb923c)
+        .setScale(0.38 + flickerA * 0.16)
+        .setAlpha(0.6 + flickerA * 0.35);
+      gate.torchRight
+        .setTint(leaking ? 0xef4444 : 0xfb923c)
+        .setScale(0.38 + flickerB * 0.16)
+        .setAlpha(0.6 + flickerB * 0.35);
 
-      // Inner shield crest
-      this.portalDecorGraphics.fillStyle(leaking ? 0xef4444 : 0x2563eb, 0.95);
-      this.portalDecorGraphics.beginPath();
-      this.portalDecorGraphics.moveTo(x - 9, y - 10);
-      this.portalDecorGraphics.lineTo(x + 9, y - 10);
-      this.portalDecorGraphics.lineTo(x + 9, y + 2);
-      this.portalDecorGraphics.lineTo(x, y + 12);
-      this.portalDecorGraphics.lineTo(x - 9, y + 2);
-      this.portalDecorGraphics.closePath();
-      this.portalDecorGraphics.fillPath();
-      this.portalDecorGraphics.lineStyle(1.5, 0xfef08a, 0.95);
-      this.portalDecorGraphics.strokePath();
+      if (gate.propSprite) {
+        if (leaking) {
+          gate.propSprite.setTint(0xfca5a5);
+        } else {
+          gate.propSprite.clearTint();
+        }
+      } else {
+        // Fallback stylized archway crest if prop.bastion_gate is unavailable
+        const x = gate.x;
+        const y = gate.y;
+        this.portalDecorGraphics.fillStyle(leaking ? 0x991b1b : 0x1e293b, 0.92);
+        this.portalDecorGraphics.fillRoundedRect(x - 16, y - 24, 32, 48, 8);
+        this.portalDecorGraphics.lineStyle(2.5, leaking ? 0xfca5a5 : 0xfbbf24, 0.95);
+        this.portalDecorGraphics.strokeRoundedRect(x - 16, y - 24, 32, 48, 8);
+
+        this.portalDecorGraphics.fillStyle(leaking ? 0xef4444 : 0x2563eb, 0.95);
+        this.portalDecorGraphics.beginPath();
+        this.portalDecorGraphics.moveTo(x - 9, y - 10);
+        this.portalDecorGraphics.lineTo(x + 9, y - 10);
+        this.portalDecorGraphics.lineTo(x + 9, y + 2);
+        this.portalDecorGraphics.lineTo(x, y + 12);
+        this.portalDecorGraphics.lineTo(x - 9, y + 2);
+        this.portalDecorGraphics.closePath();
+        this.portalDecorGraphics.fillPath();
+        this.portalDecorGraphics.lineStyle(1.5, 0xfef08a, 0.95);
+        this.portalDecorGraphics.strokePath();
+      }
     }
   }
 
@@ -550,13 +699,13 @@ export class BattleScene extends Phaser.Scene {
     const period = dashLen + gapLen;
     const scrollOffset = (this.visualTime * 42) % period;
 
-    this.pathPreviewGraphics.lineStyle(3, 0xfef08a, 0.42);
+    this.pathPreviewGraphics.lineStyle(3, 0xfef08a, 0.45);
 
-    for (const path of state.map.paths) {
+    for (const pts of this.smoothPaths) {
       let accum = -scrollOffset;
-      for (let i = 0; i < path.waypoints.length - 1; i++) {
-        const a = path.waypoints[i];
-        const b = path.waypoints[i + 1];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
         if (!a || !b) continue;
 
         const segLen = Math.hypot(b.x - a.x, b.y - a.y);
@@ -587,11 +736,12 @@ export class BattleScene extends Phaser.Scene {
     this.overlayGraphics.clear();
 
     const selectedTowerId = this.bridge.getSelectedTowerId();
+    const upgradePreviewRange = this.bridge.getUpgradePreviewRange();
     const mode = this.bridge.getInteractionMode();
     const previewRadius = this.bridge.getPreviewRadius();
     const pulse = 0.5 + 0.5 * Math.sin(this.visualTime * 6);
 
-    // 1. Selected tower range circle
+    // 1. Selected tower range circle + optional dashed emerald upgrade-range preview ring
     let selectedTower = null;
     if (selectedTowerId) {
       selectedTower = state.towers.find((t) => t.instanceId === selectedTowerId) ?? null;
@@ -603,6 +753,22 @@ export class BattleScene extends Phaser.Scene {
       this.overlayGraphics.fillCircle(selectedTower.x, selectedTower.y, selectedTower.range);
       this.overlayGraphics.lineStyle(2, rangeColor, 0.65);
       this.overlayGraphics.strokeCircle(selectedTower.x, selectedTower.y, selectedTower.range);
+
+      if (upgradePreviewRange !== null && upgradePreviewRange > 0) {
+        this.overlayGraphics.fillStyle(0x34d399, 0.06);
+        this.overlayGraphics.fillCircle(selectedTower.x, selectedTower.y, upgradePreviewRange);
+        drawDashedCircle(
+          this.overlayGraphics,
+          selectedTower.x,
+          selectedTower.y,
+          upgradePreviewRange,
+          0x34d399,
+          0.78 + pulse * 0.2,
+          2.6,
+          12,
+          8,
+        );
+      }
     }
 
     // 2. Active targeting reticle / AOE preview ring
@@ -707,14 +873,19 @@ export class BattleScene extends Phaser.Scene {
     this.allyViews?.destroy();
     this.heroView?.destroy();
     this.projectileViews?.destroy();
+    this.weather?.destroy();
     this.vfx?.destroy();
 
     for (const p of this.portals) {
+      p.propSprite?.destroy();
       p.glow.destroy();
       p.ring.destroy();
     }
     for (const g of this.gates) {
+      g.propSprite?.destroy();
       g.glow.destroy();
+      g.torchLeft.destroy();
+      g.torchRight.destroy();
     }
     this.portals.length = 0;
     this.gates.length = 0;

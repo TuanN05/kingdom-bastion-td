@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   ENEMIES,
+  HEROES,
   MAPS,
   SPELLS,
   TOWERS,
   calculateSellRefund,
   getEndlessEnemyHpMultiplier,
+  sampleSmoothPath,
   validateSubmittedRun,
 } from '@kingdom-bastion/shared';
 import type { GameEngineEvent } from '@kingdom-bastion/shared';
@@ -941,6 +943,226 @@ describe('GameEngine — Core Simulation', () => {
       // Verify summary passes validator
       const validation = validateSubmittedRun(engine.getRunSummary());
       expect(validation.valid).toBe(true);
+    });
+  });
+
+  describe('Package A — Smooth Spline Paths & Combat Juice Events', () => {
+    it('compiles map paths with sampleSmoothPath so enemies curve smoothly around road bends', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'sir_roland',
+        unlockedTechNodes: [],
+      });
+      const ctx = getCtx(engine);
+      ctx.phase = 'wave_active';
+
+      const compiled = ctx.pathsById.get('main')!;
+      const raw = MAPS.map_01.paths[0].waypoints;
+      const expectedSmooth = sampleSmoothPath(raw);
+
+      expect(compiled.waypoints.length).toBe(expectedSmooth.length);
+      expect(compiled.waypoints.length).toBeGreaterThan(raw.length);
+      expect(compiled.waypoints[0]).toEqual(raw[0]);
+      expect(compiled.waypoints[compiled.waypoints.length - 1]).toEqual(raw[raw.length - 1]);
+
+      // Walk a goblin around the first corner (260, 200) -> smooth Bezier passes inside the bend (y > 200 before x reaches 260)
+      const goblin = spawnEnemy(ctx, 'goblin', 'main', 215, 1)!;
+      let curvedInsideCorner = false;
+      for (let i = 0; i < 40; i++) {
+        engine.step(0.05);
+        if (goblin.x > 220 && goblin.x < 260 && goblin.y > 202) {
+          curvedInsideCorner = true;
+          break;
+        }
+      }
+      expect(curvedInsideCorner).toBe(true);
+    });
+
+    it('includes towerId and angle on PROJECTILE_FIRED for both standard towers and Tesla Coil', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'sir_roland',
+        unlockedTechNodes: [],
+        remoteConfig: { goldMultiplier: 10 },
+      });
+      const ctx = getCtx(engine);
+      ctx.phase = 'wave_active';
+
+      const fired: Array<Extract<GameEngineEvent, { type: 'PROJECTILE_FIRED' }>> = [];
+      engine.subscribe((e) => {
+        if (e.type === 'PROJECTILE_FIRED') fired.push(e);
+      });
+
+      // Standard archer shot
+      engine.buildTower(MAPS.map_01.buildSlots[0].id, 'archer');
+      spawnEnemy(ctx, 'golem', 'main', 165, 1);
+      engine.step(0.05);
+
+      const archerShot = fired.find((f) => f.towerId === 'archer_1');
+      expect(archerShot).toBeDefined();
+      expect(typeof archerShot!.angle).toBe('number');
+
+      // Tesla Coil chain lightning shot
+      engine.buildTower(MAPS.map_01.buildSlots[1].id, 'artillery');
+      const artId = engine.getRenderState().towers[1].instanceId;
+      engine.upgradeTower(artId, 'artillery_2');
+      engine.upgradeTower(artId, 'artillery_3');
+      engine.upgradeTower(artId, 'artillery_4b');
+      engine.step(0.05);
+
+      const teslaShot = fired.find((f) => f.towerId === 'artillery_4b');
+      expect(teslaShot).toBeDefined();
+      expect(typeof teslaShot!.angle).toBe('number');
+    });
+
+    it('emits MELEE_STRIKE for ally, hero, and enemy counter-attacks', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'sir_roland',
+        unlockedTechNodes: [],
+        remoteConfig: { goldMultiplier: 10 },
+        rng: fixedRng(0.1), // Crit for Shadow Guild assassin
+      });
+      const ctx = getCtx(engine);
+      ctx.phase = 'wave_active';
+
+      const strikes: Array<Extract<GameEngineEvent, { type: 'MELEE_STRIKE' }>> = [];
+      engine.subscribe((e) => {
+        if (e.type === 'MELEE_STRIKE') strikes.push(e);
+      });
+
+      // 1. Barracks Shadow Guild ally melee strike + enemy counter-attack
+      const slot = MAPS.map_01.buildSlots[0];
+      engine.buildTower(slot.id, 'barracks');
+      const barId = engine.getRenderState().towers[0].instanceId;
+      engine.upgradeTower(barId, 'barracks_2');
+      engine.upgradeTower(barId, 'barracks_3');
+      engine.upgradeTower(barId, 'barracks_4b');
+      engine.setBarracksRally(barId, { x: 165, y: 200 });
+
+      const golem = spawnEnemy(ctx, 'golem', 'main', 165, 1)!;
+      golem.meleeTimer = 0;
+
+      // 2. Sir Roland melee strike + Boss counter-attack (put skill on cooldown so basic melee fires)
+      ctx.hero.x = 500;
+      ctx.hero.y = 490;
+      ctx.hero.targetX = 500;
+      ctx.hero.targetY = 490;
+      ctx.hero.skillCooldownRemaining = 12;
+
+      const boss = spawnEnemy(ctx, 'boss_warlord', 'main', 680, 1)!;
+      boss.meleeTimer = 0;
+      // Place hero right at boss's sampled smoothed road position
+      ctx.hero.x = boss.x;
+      ctx.hero.y = boss.y;
+      ctx.hero.targetX = boss.x;
+      ctx.hero.targetY = boss.y;
+
+      engine.step(0.6);
+
+      const allyStrike = strikes.find((s) => s.attackerKind === 'ally');
+      expect(allyStrike).toBeDefined();
+      expect(allyStrike!.isCrit).toBe(true);
+
+      const heroStrike = strikes.find((s) => s.attackerKind === 'hero');
+      expect(heroStrike).toBeDefined();
+      expect(heroStrike!.attackerId).toBe('hero:sir_roland');
+
+      const enemyStrike = strikes.find((s) => s.attackerKind === 'enemy');
+      expect(enemyStrike).toBeDefined();
+
+      const bossStrike = strikes.find((s) => s.attackerKind === 'enemy' && s.isBoss === true);
+      expect(bossStrike).toBeDefined();
+    });
+
+    it('emits HERO_SKILL_USED for both Sir Roland (Bastion Slam) and Lyra (Starfall Volley)', () => {
+      // Sir Roland
+      const rolandEngine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'sir_roland',
+        unlockedTechNodes: [],
+      });
+      const rCtx = getCtx(rolandEngine);
+      rCtx.phase = 'wave_active';
+
+      const rolandSkills: Array<Extract<GameEngineEvent, { type: 'HERO_SKILL_USED' }>> = [];
+      rolandEngine.subscribe((e) => {
+        if (e.type === 'HERO_SKILL_USED') rolandSkills.push(e);
+      });
+
+      const rEnemy = spawnEnemy(rCtx, 'orc_knight', 'main', 160, 1)!;
+      rCtx.hero.x = rEnemy.x;
+      rCtx.hero.y = rEnemy.y;
+      rCtx.hero.targetX = rEnemy.x;
+      rCtx.hero.targetY = rEnemy.y;
+
+      rolandEngine.step(0.1);
+      expect(rolandSkills.length).toBe(1);
+      expect(rolandSkills[0].heroId).toBe('sir_roland');
+      expect(rolandSkills[0].skillName).toBe(HEROES.sir_roland.skill.name);
+      expect(rolandSkills[0].radius).toBe(HEROES.sir_roland.skill.radius);
+
+      // Lyra
+      const lyraEngine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'lyra',
+        unlockedTechNodes: [],
+      });
+      const lCtx = getCtx(lyraEngine);
+      lCtx.phase = 'wave_active';
+
+      const lyraSkills: Array<Extract<GameEngineEvent, { type: 'HERO_SKILL_USED' }>> = [];
+      lyraEngine.subscribe((e) => {
+        if (e.type === 'HERO_SKILL_USED') lyraSkills.push(e);
+      });
+
+      const lEnemy = spawnEnemy(lCtx, 'harpy', 'main', 160, 1)!;
+      lCtx.hero.x = lEnemy.x + 80;
+      lCtx.hero.y = lEnemy.y;
+      lCtx.hero.targetX = lEnemy.x + 80;
+      lCtx.hero.targetY = lEnemy.y;
+
+      lyraEngine.step(0.1);
+      expect(lyraSkills.length).toBe(1);
+      expect(lyraSkills[0].heroId).toBe('lyra');
+      expect(lyraSkills[0].skillName).toBe(HEROES.lyra.skill.name);
+      expect(lyraSkills[0].radius).toBe(HEROES.lyra.skill.radius);
+    });
+
+    it('emits BOSS_ABILITY for war_cry, tower_stun, and summon', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'sir_roland',
+        unlockedTechNodes: [],
+      });
+      const ctx = getCtx(engine);
+      ctx.phase = 'wave_active';
+
+      const bossEvents: Array<Extract<GameEngineEvent, { type: 'BOSS_ABILITY' }>> = [];
+      engine.subscribe((e) => {
+        if (e.type === 'BOSS_ABILITY') bossEvents.push(e);
+      });
+
+      const slot = MAPS.map_01.buildSlots[0];
+      engine.buildTower(slot.id, 'archer');
+      const towerId = engine.getRenderState().towers[0].instanceId;
+
+      const boss = spawnEnemy(ctx, 'boss_warlord', 'main', 150, 1)!;
+      boss.abilityTimer = 0.05;
+      boss.bossStunTimer = 0.05;
+      boss.bossSummonTimer = 0.05;
+
+      engine.step(0.15);
+
+      const warCry = bossEvents.find((e) => e.ability === 'war_cry');
+      const towerStun = bossEvents.find((e) => e.ability === 'tower_stun');
+      const summon = bossEvents.find((e) => e.ability === 'summon');
+
+      expect(warCry).toBeDefined();
+      expect(warCry!.enemyInstanceId).toBe(boss.instanceId);
+      expect(towerStun).toBeDefined();
+      expect(towerStun!.targetTowerId).toBe(towerId);
+      expect(summon).toBeDefined();
     });
   });
 });

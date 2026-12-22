@@ -103,61 +103,77 @@
 
 /* Ornate Medieval Buttons */
 .kb-btn-gold {
-  background: linear-gradient(180deg, #f5c84c 0%, #c88a1e 55%, #9a6310 100%);
-  border: 1.5px solid #fde68a;
+  background: linear-gradient(180deg, #fde073 0%, #e5a928 48%, #b37313 88%, #8b540c 100%);
+  border: 1.5px solid #fef08a;
   color: #1c1207;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 4px 14px rgba(217, 119, 6, 0.4);
-  transition: transform 120ms ease, filter 120ms ease, box-shadow 120ms ease;
+    inset 0 2px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -3px 4px rgba(102, 51, 0, 0.45),
+    0 5px 16px rgba(217, 119, 6, 0.45),
+    0 2px 0 rgba(78, 42, 6, 0.85);
+  transition: transform 110ms ease, filter 120ms ease, box-shadow 120ms ease;
 }
 
 .kb-btn-gold:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.09);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    0 6px 20px rgba(245, 158, 11, 0.55);
+    inset 0 2px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -3px 4px rgba(102, 51, 0, 0.4),
+    0 7px 22px rgba(245, 158, 11, 0.62),
+    0 2px 0 rgba(78, 42, 6, 0.85);
 }
 
 .kb-btn-gold:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px) scale(0.975);
+  box-shadow:
+    inset 0 2px 4px rgba(84, 42, 0, 0.55),
+    0 2px 8px rgba(217, 119, 6, 0.35);
 }
 
 .kb-btn-stone {
-  background: linear-gradient(180deg, #3c3228 0%, #261f18 100%);
-  border: 1.5px solid rgba(229, 184, 75, 0.45);
+  background: linear-gradient(180deg, #473b2f 0%, #2d241c 58%, #1e1712 100%);
+  border: 1.5px solid rgba(229, 184, 75, 0.52);
   color: #fef3c7;
   box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.15),
-    0 4px 12px rgba(0, 0, 0, 0.45);
-  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+    inset 0 1.5px 0 rgba(255, 244, 214, 0.22),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.55),
+    0 4px 12px rgba(0, 0, 0, 0.5),
+    0 2px 0 rgba(12, 9, 6, 0.9);
+  transition: transform 110ms ease, border-color 120ms ease, background 120ms ease;
 }
 
 .kb-btn-stone:hover:not(:disabled) {
-  border-color: rgba(252, 211, 77, 0.8);
-  background: linear-gradient(180deg, #4b3e31 0%, #2f261d 100%);
+  border-color: rgba(252, 211, 77, 0.88);
+  background: linear-gradient(180deg, #564738 0%, #362b21 60%, #241c15 100%);
 }
 
 .kb-btn-stone:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px) scale(0.975);
 }
 
 .kb-btn-crimson {
-  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
-  border: 1.5px solid #fca5a5;
+  background: linear-gradient(180deg, #ef4444 0%, #c81e1e 52%, #8c1414 100%);
+  border: 1.5px solid #fecaca;
   color: #fff5f5;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 4px 14px rgba(185, 28, 28, 0.45);
-  transition: transform 120ms ease, filter 120ms ease;
+    inset 0 2px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -3px 4px rgba(80, 7, 7, 0.55),
+    0 5px 16px rgba(185, 28, 28, 0.5),
+    0 2px 0 rgba(69, 10, 10, 0.9);
+  transition: transform 110ms ease, filter 120ms ease, box-shadow 120ms ease;
 }
 
 .kb-btn-crimson:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.09);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.48),
+    inset 0 -3px 4px rgba(80, 7, 7, 0.5),
+    0 7px 22px rgba(220, 38, 38, 0.62),
+    0 2px 0 rgba(69, 10, 10, 0.9);
 }
 
 .kb-btn-crimson:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px) scale(0.975);
 }
 
 .kb-btn-emerald {
@@ -259,6 +275,69 @@
 
 .animate-kb-horn {
   animation: kb-pulse-amber 1.8s ease-in-out infinite;
+}
+
+/* Gold Counter Pop Feedback */
+@keyframes kb-coin-pop {
+  0% {
+    transform: scale(1);
+    box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.12), 0 4px 12px rgba(0, 0, 0, 0.5);
+  }
+  35% {
+    transform: scale(1.13);
+    border-color: #fde68a;
+    box-shadow:
+      0 0 14px rgba(251, 191, 36, 0.78),
+      inset 0 0 10px rgba(251, 191, 36, 0.35);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.12), 0 4px 12px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.animate-kb-coin-pop {
+  animation: kb-coin-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Title Screen Floating Golden Embers (Pure CSS) */
+@keyframes kb-ember-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.92;
+  }
+  65% {
+    transform: translate3d(var(--ember-drift, 18px), -52vh, 0) scale(1);
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(calc(var(--ember-drift, 18px) * 1.4), -88vh, 0) scale(0.35);
+    opacity: 0;
+  }
+}
+
+.kb-ember {
+  position: absolute;
+  bottom: -14px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fef08a 0%, #f59e0b 52%, rgba(234, 88, 12, 0) 100%);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: kb-ember-rise var(--ember-duration, 7s) linear infinite;
+  animation-delay: var(--ember-delay, 0s);
+}
+
+/* Boss Warning Banner */
+.kb-boss-banner {
+  background: linear-gradient(90deg, rgba(69, 10, 10, 0.94) 0%, rgba(127, 29, 29, 0.96) 50%, rgba(69, 10, 10, 0.94) 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.85);
+  box-shadow:
+    0 0 24px rgba(220, 38, 38, 0.6),
+    inset 0 1px 0 rgba(254, 240, 138, 0.38);
 }
 
 /* Compact Landscape Mobile Adjustments (e.g. 844x390 Android) */

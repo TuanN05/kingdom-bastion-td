@@ -201,6 +201,13 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
       if (hero.skillCooldownRemaining <= 0) {
         hero.skillCooldownRemaining = def.skill.cooldown;
         hero.attackingTimer = 0.35;
+        ctx.events.emit({
+          type: 'HERO_SKILL_USED',
+          heroId: hero.heroId,
+          skillName: def.skill.name,
+          position: { x: hero.x, y: hero.y },
+          radius: def.skill.radius,
+        });
         const skillRadiusSq = def.skill.radius * def.skill.radius;
         for (const enemy of ctx.enemies) {
           if (enemy.dead || enemy.leaked || enemy.isFlying) continue;
@@ -221,6 +228,13 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
       } else if (hero.attackTimer <= 0) {
         hero.attackTimer = 1 / Math.max(0.2, hero.attackRate);
         hero.attackingTimer = 0.25;
+        ctx.events.emit({
+          type: 'MELEE_STRIKE',
+          attackerId: `hero:${hero.heroId}`,
+          attackerKind: 'hero',
+          from: { x: hero.x, y: hero.y },
+          to: { x: primary.x, y: primary.y },
+        });
         applyDamageToEnemy(ctx, primary, {
           sourceId: `hero:${hero.heroId}`,
           baseDamage: hero.damage,
@@ -234,6 +248,14 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
         enemy.meleeTimer -= dt;
         if (enemy.meleeTimer <= 0) {
           enemy.meleeTimer = enemy.meleeCooldown;
+          ctx.events.emit({
+            type: 'MELEE_STRIKE',
+            attackerId: enemy.instanceId,
+            attackerKind: 'enemy',
+            from: { x: enemy.x, y: enemy.y },
+            to: { x: hero.x, y: hero.y },
+            isBoss: enemy.isBoss,
+          });
           const incoming = calculateDamage({
             baseDamage: enemy.meleeDamage,
             damageType: 'physical',
@@ -269,6 +291,13 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
     if (hero.combatStyle === 'ranged' && hero.skillCooldownRemaining <= 0) {
       hero.skillCooldownRemaining = def.skill.cooldown;
       hero.attackingTimer = 0.35;
+      ctx.events.emit({
+        type: 'HERO_SKILL_USED',
+        heroId: hero.heroId,
+        skillName: def.skill.name,
+        position: { x: target.x, y: target.y },
+        radius: def.skill.radius,
+      });
       const skillRadiusSq = def.skill.radius * def.skill.radius;
       for (const enemy of ctx.enemies) {
         if (enemy.dead || enemy.leaked) continue;
@@ -336,8 +365,16 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
           to: { x: target.x, y: target.y },
           projectileKey: def.projectileKey ?? 'proj.magic_bolt',
           sfxKey: 'sfx.magic',
+          angle: Math.atan2(dy, dx),
         });
       } else {
+        ctx.events.emit({
+          type: 'MELEE_STRIKE',
+          attackerId: `hero:${hero.heroId}`,
+          attackerKind: 'hero',
+          from: { x: hero.x, y: hero.y },
+          to: { x: target.x, y: target.y },
+        });
         applyDamageToEnemy(ctx, target, {
           sourceId: `hero:${hero.heroId}`,
           baseDamage: hero.damage,

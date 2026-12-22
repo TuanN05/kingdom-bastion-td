@@ -276,6 +276,26 @@ export class AudioManager {
         case 'PROJECTILE_FIRED':
           this.playSfx(event.sfxKey || 'sfx.arrow');
           break;
+        case 'MELEE_STRIKE':
+          this.playSfx(event.isCrit ? 'sfx.crit' : 'sfx.sword');
+          break;
+        case 'HERO_SKILL_USED':
+          this.playSfx(event.heroId === 'lyra' ? 'sfx.magic' : 'sfx.reinforcements');
+          break;
+        case 'BOSS_ABILITY':
+          this.playSfx(
+            event.ability === 'tower_stun'
+              ? 'sfx.lightning'
+              : event.ability === 'war_cry'
+                ? 'sfx.wave_start'
+                : 'sfx.magic',
+          );
+          break;
+        case 'DAMAGE_DEALT':
+          if (event.isCrit) {
+            this.playSfx('sfx.crit');
+          }
+          break;
         case 'ENEMY_KILLED':
           this.playSfx('sfx.enemy_die');
           break;

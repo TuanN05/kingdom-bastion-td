@@ -26,6 +26,7 @@ export class PhaserHost {
   private previewRadius = 0;
   private selectedTowerId: string | null = null;
   private selectedSlotId: string | null = null;
+  private upgradePreviewRange: number | null = null;
   private showDamageNumbers = true;
 
   constructor(
@@ -48,6 +49,7 @@ export class PhaserHost {
       },
       getSelectedTowerId: () => this.selectedTowerId,
       getSelectedSlotId: () => this.selectedSlotId,
+      getUpgradePreviewRange: () => this.upgradePreviewRange,
       getShowDamageNumbers: () => this.showDamageNumbers,
     };
 
@@ -99,10 +101,17 @@ export class PhaserHost {
 
   public setSelectedTower(towerInstanceId: string | null): void {
     this.selectedTowerId = towerInstanceId;
+    if (!towerInstanceId) {
+      this.upgradePreviewRange = null;
+    }
   }
 
   public setSelectedSlot(slotId: string | null): void {
     this.selectedSlotId = slotId;
+  }
+
+  public setUpgradePreviewRange(range: number | null): void {
+    this.upgradePreviewRange = range !== null && Number.isFinite(range) && range > 0 ? range : null;
   }
 
   public setShowDamageNumbers(show: boolean): void {

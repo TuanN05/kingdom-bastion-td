@@ -75,6 +75,35 @@ export interface ProjectileFiredEvent {
   to: Vec2;
   projectileKey: string;
   sfxKey: string;
+  towerId?: TowerId;
+  angle?: number;
+}
+
+export interface MeleeStrikeEvent {
+  type: 'MELEE_STRIKE';
+  attackerId: string;
+  attackerKind: 'hero' | 'ally' | 'enemy';
+  from: Vec2;
+  to: Vec2;
+  isCrit?: boolean;
+  isBoss?: boolean;
+}
+
+export interface HeroSkillUsedEvent {
+  type: 'HERO_SKILL_USED';
+  heroId: HeroId;
+  skillName: string;
+  position: Vec2;
+  radius: number;
+}
+
+export interface BossAbilityEvent {
+  type: 'BOSS_ABILITY';
+  enemyInstanceId: string;
+  ability: 'war_cry' | 'tower_stun' | 'summon';
+  position: Vec2;
+  radius: number;
+  targetTowerId?: string;
 }
 
 export interface DamageDealtEvent {
@@ -147,6 +176,9 @@ export type GameEngineEvent =
   | EnemyKilledEvent
   | EnemyLeakedEvent
   | ProjectileFiredEvent
+  | MeleeStrikeEvent
+  | HeroSkillUsedEvent
+  | BossAbilityEvent
   | DamageDealtEvent
   | SpellCastEvent
   | HeroMovedEvent

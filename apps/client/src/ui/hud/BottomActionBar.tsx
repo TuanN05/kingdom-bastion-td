@@ -72,11 +72,12 @@ export const BottomActionBar: React.FC<BottomActionBarProps> = ({
             H
           </span>
 
-          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-amber-400/50 bg-stone-900">
+          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 border-amber-400/65 bg-stone-900 shadow-inner">
             <AssetIcon
-              src={`/assets/units/hero_${heroDef.id}.png`}
+              src={`/assets/portraits/${heroDef.id}.png`}
+              fallbackSrc={`/assets/units/hero_${heroDef.id}.png`}
               alt={heroDef.name}
-              className={`h-full w-full object-contain ${
+              className={`h-full w-full object-cover ${
                 !snapshot.hero.alive ? 'grayscale opacity-50' : ''
               }`}
               fallback={<Shield className="m-auto h-6 w-6 text-amber-300" />}

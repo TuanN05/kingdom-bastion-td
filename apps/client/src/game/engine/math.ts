@@ -1,3 +1,4 @@
+import { sampleSmoothPath } from '@kingdom-bastion/shared';
 import type { PathDefinition, Vec2 } from '@kingdom-bastion/shared';
 
 export function clamp(value: number, min: number, max: number): number {
@@ -23,7 +24,7 @@ export interface CompiledPath {
 }
 
 export function compilePath(path: PathDefinition): CompiledPath {
-  const waypoints = path.waypoints;
+  const waypoints = sampleSmoothPath(path.waypoints);
   const segmentLengths: number[] = [];
   const cumulativeLengths: number[] = [0];
   let total = 0;

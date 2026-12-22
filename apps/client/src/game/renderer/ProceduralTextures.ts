@@ -114,6 +114,119 @@ export function ensureVfxTextures(scene: Phaser.Scene): void {
     g.generateTexture('vfx.flag', 48, 48);
     g.destroy();
   }
+
+  if (!scene.textures.exists('vfx.coin')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0xb45309, 1);
+    g.fillCircle(12, 12, 10);
+    g.fillStyle(0xfbbf24, 1);
+    g.fillCircle(12, 11.5, 8.5);
+    g.lineStyle(1.5, 0xfef08a, 1);
+    g.strokeCircle(12, 11.5, 6);
+    g.fillStyle(0xffffff, 0.85);
+    g.fillCircle(9, 8.5, 2.2);
+    g.generateTexture('vfx.coin', 24, 24);
+    g.destroy();
+  }
+
+  if (!scene.textures.exists('vfx.crater')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0x1c1917, 0.35);
+    g.fillEllipse(32, 32, 58, 42);
+    g.fillStyle(0x0c0a09, 0.58);
+    g.fillEllipse(32, 32, 42, 30);
+    g.fillStyle(0x7c2d12, 0.35);
+    g.fillEllipse(32, 32, 24, 16);
+    g.lineStyle(1.5, 0x44403c, 0.45);
+    g.strokeEllipse(32, 32, 48, 34);
+    g.generateTexture('vfx.crater', 64, 64);
+    g.destroy();
+  }
+
+  if (!scene.textures.exists('vfx.frost_decal')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0x38bdf8, 0.24);
+    g.fillEllipse(32, 32, 56, 40);
+    g.lineStyle(2, 0xbae6fd, 0.65);
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * i) / 3;
+      g.lineBetween(
+        32 + Math.cos(a) * 4,
+        32 + Math.sin(a) * 3,
+        32 + Math.cos(a) * 24,
+        32 + Math.sin(a) * 17,
+      );
+    }
+    g.fillStyle(0xe0f2fe, 0.5);
+    g.fillEllipse(32, 32, 16, 11);
+    g.generateTexture('vfx.frost_decal', 64, 64);
+    g.destroy();
+  }
+
+  if (!scene.textures.exists('vfx.leaf')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0xffffff, 1);
+    g.fillEllipse(10, 8, 14, 7);
+    g.lineStyle(1, 0xe2e8f0, 0.8);
+    g.lineBetween(4, 8, 16, 8);
+    g.generateTexture('vfx.leaf', 20, 16);
+    g.destroy();
+  }
+
+  if (!scene.textures.exists('vfx.cloud_band')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0x0f172a, 0.16);
+    g.fillEllipse(128, 64, 240, 110);
+    g.fillStyle(0x0f172a, 0.12);
+    g.fillEllipse(128, 64, 180, 80);
+    g.generateTexture('vfx.cloud_band', 256, 128);
+    g.destroy();
+  }
+
+  if (!scene.textures.exists('vfx.crystal')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0xffffff, 1);
+    g.beginPath();
+    g.moveTo(16, 2);
+    g.lineTo(26, 16);
+    g.lineTo(16, 30);
+    g.lineTo(6, 16);
+    g.closePath();
+    g.fillPath();
+    g.fillStyle(0xe0f2fe, 0.7);
+    g.beginPath();
+    g.moveTo(16, 4);
+    g.lineTo(21, 16);
+    g.lineTo(16, 22);
+    g.lineTo(11, 16);
+    g.closePath();
+    g.fillPath();
+    g.generateTexture('vfx.crystal', 32, 32);
+    g.destroy();
+  }
+
+  if (!scene.textures.exists('vfx.pennant')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    // Wooden staff
+    g.fillStyle(0x78350f, 1);
+    g.fillRect(3, 2, 3, 26);
+    g.fillStyle(0xfbbf24, 1);
+    g.fillCircle(4.5, 3, 2.5);
+    // Heraldic banner tail
+    g.fillStyle(0xffffff, 1);
+    g.beginPath();
+    g.moveTo(6, 4);
+    g.lineTo(30, 8);
+    g.lineTo(24, 12);
+    g.lineTo(30, 16);
+    g.lineTo(6, 18);
+    g.closePath();
+    g.fillPath();
+    g.lineStyle(1.2, 0xfef08a, 0.9);
+    g.strokePath();
+    g.generateTexture('vfx.pennant', 34, 30);
+    g.destroy();
+  }
 }
 
 /**

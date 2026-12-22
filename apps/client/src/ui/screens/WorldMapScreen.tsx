@@ -310,9 +310,10 @@ export const WorldMapScreen: React.FC<WorldMapScreenProps> = ({
                     }`}
                   >
                     <AssetIcon
-                      src={`/assets/units/hero_${hero.id}.png`}
+                      src={`/assets/portraits/${hero.id}.png`}
+                      fallbackSrc={`/assets/units/hero_${hero.id}.png`}
                       alt={hero.name}
-                      className="h-10 w-10 shrink-0 rounded-lg border border-amber-400/40 bg-stone-950 object-contain"
+                      className="h-12 w-12 shrink-0 rounded-xl border-2 border-amber-400/60 bg-stone-950 object-cover shadow-md"
                       fallback={<Shield className="h-8 w-8 text-amber-300" />}
                     />
                     <div className="min-w-0">

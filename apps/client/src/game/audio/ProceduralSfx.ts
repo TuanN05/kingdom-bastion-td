@@ -71,6 +71,12 @@ export class ProceduralSfx {
       case 'sfx.reinforcements':
         this.playReinforcementsHorn(ctx, destination, now, rate);
         break;
+      case 'sfx.crit':
+        this.playCritStrike(ctx, destination, now, rate);
+        break;
+      case 'sfx.coin_collect':
+        this.playGoldCoins(ctx, destination, now, rate);
+        break;
       case 'sfx.ui_click':
       default:
         this.playUiClick(ctx, destination, now, rate);
@@ -509,6 +515,24 @@ export class ProceduralSfx {
       env.connect(dest);
       osc.start(t);
       osc.stop(t + 0.3);
+    });
+  }
+
+  private playCritStrike(ctx: AudioContext, dest: AudioNode, now: number, rate: number): void {
+    const notes = [987.77, 1479.98];
+    notes.forEach((n, idx) => {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.03;
+      osc.frequency.setValueAtTime(n * rate, t);
+      osc.frequency.exponentialRampToValueAtTime(n * 1.15 * rate, t + 0.14);
+      env.gain.setValueAtTime(0.18, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(env);
+      env.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.18);
     });
   }
 

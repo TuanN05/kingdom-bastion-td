@@ -22,6 +22,27 @@ interface TitleScreenProps {
   onOpenAccount: () => void;
 }
 
+const TITLE_EMBERS: Array<{
+  left: string;
+  size: number;
+  duration: string;
+  delay: string;
+  drift: string;
+}> = [
+  { left: '7%', size: 4, duration: '7.4s', delay: '-1.2s', drift: '20px' },
+  { left: '14%', size: 6, duration: '8.8s', delay: '-4.5s', drift: '-16px' },
+  { left: '22%', size: 3, duration: '6.2s', delay: '-2.1s', drift: '26px' },
+  { left: '31%', size: 5, duration: '9.1s', delay: '-6.0s', drift: '-22px' },
+  { left: '39%', size: 4, duration: '6.8s', delay: '-0.8s', drift: '14px' },
+  { left: '47%', size: 6, duration: '8.2s', delay: '-3.6s', drift: '-18px' },
+  { left: '54%', size: 3, duration: '5.9s', delay: '-5.1s', drift: '24px' },
+  { left: '62%', size: 5, duration: '7.9s', delay: '-1.7s', drift: '-20px' },
+  { left: '70%', size: 4, duration: '6.5s', delay: '-4.2s', drift: '18px' },
+  { left: '77%', size: 6, duration: '9.4s', delay: '-2.9s', drift: '-15px' },
+  { left: '84%', size: 4, duration: '7.1s', delay: '-5.7s', drift: '22px' },
+  { left: '91%', size: 5, duration: '8.4s', delay: '-0.5s', drift: '-24px' },
+];
+
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   onPlayCampaign,
   onPlayEndless,
@@ -44,7 +65,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           src="/assets/ui/title_bg.png"
           alt="Kingdom Bastion Citadel"
           onError={() => setBgFailed(true)}
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-70 scale-[1.01]"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-90 scale-[1.01]"
         />
       ) : (
         <div
@@ -56,14 +77,41 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         />
       )}
 
-      {/* Atmospheric Dark Vignette */}
+      {/* Balanced Edge Vignette letting the Sunset Bastion & Crystal Towers shine */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(12,9,6,0.72) 0%, rgba(18,14,10,0.45) 45%, rgba(12,9,6,0.92) 100%)',
+            'radial-gradient(ellipse at 50% 42%, rgba(18,14,10,0.14) 0%, rgba(14,10,7,0.46) 62%, rgba(10,7,5,0.86) 100%)',
         }}
       />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(12,9,6,0.55) 0%, rgba(18,14,10,0.12) 40%, rgba(12,9,6,0.78) 100%)',
+        }}
+      />
+
+      {/* Lightweight Pure-CSS Floating Golden Embers */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        {TITLE_EMBERS.map((ember, idx) => (
+          <span
+            key={idx}
+            className="kb-ember"
+            style={
+              {
+                left: ember.left,
+                width: `${ember.size}px`,
+                height: `${ember.size}px`,
+                '--ember-duration': ember.duration,
+                '--ember-delay': ember.delay,
+                '--ember-drift': ember.drift,
+              } as React.CSSProperties
+            }
+          />
+        ))}
+      </div>
 
       {/* Top Account / Sync Bar */}
       <header className="relative z-10 flex items-center justify-between gap-2 px-4 pt-3 safe-top safe-left safe-right">

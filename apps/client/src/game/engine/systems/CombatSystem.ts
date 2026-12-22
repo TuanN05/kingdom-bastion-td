@@ -154,6 +154,8 @@ function fireTowerAtTarget(
       to: { x: target.x, y: target.y },
       projectileKey: def.projectileKey ?? 'proj.lightning',
       sfxKey: def.sfxKey,
+      towerId: tower.towerId,
+      angle: tower.angle,
     });
     return;
   }
@@ -242,6 +244,8 @@ function fireTowerAtTarget(
     to: { x: target.x, y: target.y },
     projectileKey: def.projectileKey ?? 'proj.arrow',
     sfxKey: def.sfxKey,
+    towerId: tower.towerId,
+    angle: tower.angle,
   });
 }
 

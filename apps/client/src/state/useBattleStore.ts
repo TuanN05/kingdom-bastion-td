@@ -14,6 +14,11 @@ export interface ScreenPoint {
   y: number;
 }
 
+export interface WaveBannerState {
+  text: string;
+  isBoss?: boolean;
+}
+
 interface BattleStoreState {
   snapshot: BattleSnapshot | null;
   speed: 1 | 2 | 3;
@@ -26,7 +31,7 @@ interface BattleStoreState {
   selectedTower: SelectedTowerSnapshot | null;
   selectedTowerPos: ScreenPoint | null;
 
-  waveBanner: string | null;
+  waveBanner: WaveBannerState | null;
   battleResult: BattleEndedEvent | null;
   runSummary: SubmitRunRequestDTO | null;
   submitResult: SubmitRunResponseDTO | null;
@@ -40,7 +45,7 @@ interface BattleStoreState {
   selectSlot: (slotId: string, pos: ScreenPoint) => void;
   selectTower: (tower: SelectedTowerSnapshot, pos: ScreenPoint) => void;
   clearSelection: () => void;
-  setWaveBanner: (text: string | null) => void;
+  setWaveBanner: (banner: WaveBannerState | null) => void;
   setBattleEnded: (result: BattleEndedEvent, summary: SubmitRunRequestDTO) => void;
   setRunSubmissionState: (state: {
     submittingRun?: boolean;
@@ -144,7 +149,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => ({
       interactionMode: 'default',
     }),
 
-  setWaveBanner: (text) => set({ waveBanner: text }),
+  setWaveBanner: (banner) => set({ waveBanner: banner }),
 
   setBattleEnded: (result, summary) =>
     set({

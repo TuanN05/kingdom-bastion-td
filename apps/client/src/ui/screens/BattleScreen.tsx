@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Skull } from 'lucide-react';
 import {
   CAMPAIGN_MAPS,
   MAPS,
@@ -19,6 +20,7 @@ import {
 import type { AudioManager } from '../../game/audio';
 import { haptics, syncManager } from '../../platform';
 import { useBattleStore, useProfileStore } from '../../state';
+import { AssetIcon } from '../components';
 import {
   BattleResultModal,
   BottomActionBar,
@@ -108,18 +110,26 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     useBattleStore.getState().clearSelection();
     hostRef.current?.setSelectedSlot(null);
     hostRef.current?.setSelectedTower(null);
+    hostRef.current?.setUpgradePreviewRange(null);
     hostRef.current?.setInteractionMode('default');
   }, []);
 
-  const showBanner = useCallback((text: string) => {
-    useBattleStore.getState().setWaveBanner(text);
+  const handlePreviewUpgradeRange = useCallback((range: number | null) => {
+    hostRef.current?.setUpgradePreviewRange(range);
+  }, []);
+
+  const showBanner = useCallback((text: string, isBoss = false) => {
+    useBattleStore.getState().setWaveBanner({ text, isBoss });
     if (bannerTimerRef.current !== null) {
       window.clearTimeout(bannerTimerRef.current);
     }
-    bannerTimerRef.current = window.setTimeout(() => {
-      useBattleStore.getState().setWaveBanner(null);
-      bannerTimerRef.current = null;
-    }, 2800);
+    bannerTimerRef.current = window.setTimeout(
+      () => {
+        useBattleStore.getState().setWaveBanner(null);
+        bannerTimerRef.current = null;
+      },
+      isBoss ? 3600 : 2800,
+    );
   }, []);
 
   // Mount GameEngine + PhaserHost
@@ -152,6 +162,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       useBattleStore.getState().setBattleEnded(event, summary);
       hostRef.current?.setSelectedSlot(null);
       hostRef.current?.setSelectedTower(null);
+      hostRef.current?.setUpgradePreviewRange(null);
       hostRef.current?.setInteractionMode('default');
 
       if (event.victory) {
@@ -187,14 +198,36 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         case 'HERO_RESPAWNED':
           useBattleStore.getState().syncFromEngine(engine);
           break;
-        case 'WAVE_STARTED':
+        case 'WAVE_STARTED': {
           useBattleStore.getState().syncFromEngine(engine);
+          const isBossWave = Boolean(
+            event.announcement && /boss|warlord|siege lord/i.test(event.announcement),
+          );
           showBanner(
             event.announcement
               ? `Wave ${event.waveNumber} — ${event.announcement}`
               : `Wave ${event.waveNumber}${event.earlyBonusGold > 0 ? ` (+${event.earlyBonusGold}g Bonus)` : ''}`,
+            isBossWave,
           );
           break;
+        }
+        case 'ENEMY_SPAWNED':
+          if (event.isBoss) {
+            haptics.impactHeavy();
+            showBanner('BOSS APPROACHING — Siege Warlord!', true);
+          }
+          break;
+        case 'BOSS_ABILITY': {
+          haptics.notifyWarning();
+          const abilityLabel =
+            event.ability === 'tower_stun'
+              ? 'WARLORD: TOWER STUN!'
+              : event.ability === 'summon'
+                ? 'WARLORD: DARK SUMMONS!'
+                : 'WARLORD: WAR CRY!';
+          showBanner(abilityLabel, true);
+          break;
+        }
         case 'BATTLE_ENDED':
           useBattleStore.getState().syncFromEngine(engine);
           void handleBattleEnded(event);
@@ -364,6 +397,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     (towerInstanceId: string, targetTowerId: TowerId) => {
       const engine = engineRef.current;
       if (!engine) return;
+      hostRef.current?.setUpgradePreviewRange(null);
       if (engine.upgradeTower(towerInstanceId, targetTowerId)) {
         useBattleStore.getState().syncFromEngine(engine);
       }
@@ -536,12 +570,34 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             onCallWave={handleCallWave}
           />
 
-          {/* Wave Announcement Banner */}
+          {/* Wave / Boss Warning Banner */}
           {waveBanner && !battleResult && (
-            <div className="pointer-events-none fixed inset-x-0 top-[68px] z-20 flex justify-center px-4">
-              <div className="kb-panel animate-kb-pop rounded-full border-amber-300/70 px-5 py-1.5 font-display text-xs font-black uppercase tracking-wider text-amber-200 shadow-2xl sm:text-sm">
-                {waveBanner}
-              </div>
+            <div className="pointer-events-none fixed inset-x-0 top-[64px] z-20 flex justify-center px-3 sm:top-[68px]">
+              {waveBanner.isBoss ? (
+                <div className="kb-boss-banner animate-kb-pop flex items-center gap-2.5 rounded-2xl px-3.5 py-1.5 shadow-2xl sm:px-4 sm:py-2">
+                  <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-amber-300/80 bg-stone-950 shadow-md sm:h-10 sm:w-10">
+                    <AssetIcon
+                      src="/assets/portraits/boss_warlord.png"
+                      fallbackSrc="/assets/units/enemy_boss_warlord.png"
+                      alt="Siege Warlord"
+                      className="h-full w-full object-cover"
+                      fallback={<Skull className="m-auto h-5 w-5 text-red-300" />}
+                    />
+                  </div>
+                  <div className="text-left leading-tight">
+                    <div className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-amber-300">
+                      Boss Alert
+                    </div>
+                    <div className="font-display text-xs font-black uppercase tracking-wider text-amber-50 sm:text-sm">
+                      {waveBanner.text}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="kb-panel animate-kb-pop rounded-full border-amber-300/70 px-5 py-1.5 font-display text-xs font-black uppercase tracking-wider text-amber-200 shadow-2xl sm:text-sm">
+                  {waveBanner.text}
+                </div>
+              )}
             </div>
           )}
 
@@ -583,6 +639,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               onSell={handleSellTower}
               onCyclePriority={handleCyclePriority}
               onSetRally={handleStartRally}
+              onPreviewUpgradeRange={handlePreviewUpgradeRange}
               onClose={clearAllSelections}
             />
           )}

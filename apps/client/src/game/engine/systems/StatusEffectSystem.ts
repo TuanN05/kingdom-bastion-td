@@ -193,6 +193,15 @@ export function updateStatusEffectSystem(ctx: SimContext, dt: number): void {
               applyHaste(allyEnemy, def.ability.value, 4.0);
             }
           }
+          if (enemy.isBoss) {
+            ctx.events.emit({
+              type: 'BOSS_ABILITY',
+              enemyInstanceId: enemy.instanceId,
+              ability: 'war_cry',
+              position: { x: enemy.x, y: enemy.y },
+              radius: def.ability.radius,
+            });
+          }
         }
       }
     }
@@ -215,6 +224,14 @@ export function updateStatusEffectSystem(ctx: SimContext, dt: number): void {
         }
         if (nearestTower) {
           nearestTower.stunnedUntil = ctx.elapsedTime + 3.0;
+          ctx.events.emit({
+            type: 'BOSS_ABILITY',
+            enemyInstanceId: enemy.instanceId,
+            ability: 'tower_stun',
+            position: { x: enemy.x, y: enemy.y },
+            radius: 240,
+            targetTowerId: nearestTower.instanceId,
+          });
         }
       }
 
@@ -223,13 +240,22 @@ export function updateStatusEffectSystem(ctx: SimContext, dt: number): void {
         enemy.bossSummonTimer = 11.0;
         const maxBossSummons = 6;
         const count = Math.min(2, Math.max(0, maxBossSummons - enemy.summonsSpawned));
-        for (let i = 0; i < count; i++) {
-          newlySummoned.push({
-            enemyId: 'goblin',
-            pathId: enemy.pathId,
-            dist: Math.max(0, enemy.pathDistance + (i === 0 ? 28 : -20)),
+        if (count > 0) {
+          for (let i = 0; i < count; i++) {
+            newlySummoned.push({
+              enemyId: 'goblin',
+              pathId: enemy.pathId,
+              dist: Math.max(0, enemy.pathDistance + (i === 0 ? 28 : -20)),
+            });
+            enemy.summonsSpawned += 1;
+          }
+          ctx.events.emit({
+            type: 'BOSS_ABILITY',
+            enemyInstanceId: enemy.instanceId,
+            ability: 'summon',
+            position: { x: enemy.x, y: enemy.y },
+            radius: 90,
           });
-          enemy.summonsSpawned += 1;
         }
       }
     }

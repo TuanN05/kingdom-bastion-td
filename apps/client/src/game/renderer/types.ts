@@ -25,6 +25,7 @@ export interface BattleSceneBridge {
   resetInteractionMode: () => void;
   getSelectedTowerId: () => string | null;
   getSelectedSlotId: () => string | null;
+  getUpgradePreviewRange: () => number | null;
   getShowDamageNumbers: () => boolean;
 }
 
