@@ -4,7 +4,7 @@ import {
   generateEndlessWave,
   getEndlessEnemyHpMultiplier,
 } from '@kingdom-bastion/shared';
-import type { EnemyId, WaveDefinition } from '@kingdom-bastion/shared';
+import type { EnemyId, WaveDefinition, WavePreviewEntry } from '@kingdom-bastion/shared';
 import type { SimContext, SimEnemy } from '../entities/types.js';
 import { samplePathAtDistance } from '../math.js';
 import { awardGold, finalizeBattle } from './EconomySystem.js';
@@ -15,12 +15,22 @@ export function getWaveDefinition(ctx: SimContext, waveNumber: number): WaveDefi
   if (ctx.map.isEndless) {
     return generateEndlessWave(waveNumber);
   }
-  return ctx.map.waves[waveNumber - 1] ?? null;
+  return ctx.modeWaves[waveNumber - 1] ?? null;
 }
 
 export function getUpcomingWaveDefinition(ctx: SimContext): WaveDefinition | null {
   const nextWaveNumber = ctx.wave.currentWave + 1;
   return getWaveDefinition(ctx, nextWaveNumber);
+}
+
+export function getNextWavePreview(ctx: SimContext): WavePreviewEntry[] | null {
+  const nextWave = getUpcomingWaveDefinition(ctx);
+  if (!nextWave) return null;
+  const counts = new Map<EnemyId, number>();
+  for (const grp of nextWave.groups) {
+    counts.set(grp.enemyId, (counts.get(grp.enemyId) ?? 0) + grp.count);
+  }
+  return Array.from(counts.entries()).map(([enemyId, count]) => ({ enemyId, count }));
 }
 
 export function canCallWaveEarly(ctx: SimContext): boolean {
@@ -92,6 +102,9 @@ export function spawnEnemy(
     stunRemaining: 0,
     hasteMultiplier: 1,
     hasteRemaining: 0,
+    shredAmount: 0,
+    shredRemaining: 0,
+    infernoCooldownUntil: 0,
     abilityTimer: def.ability ? def.ability.cooldown * 0.65 : 0,
     bossStunTimer: isBoss ? 6.5 : 0,
     bossSummonTimer: isBoss ? 10.0 : 0,
@@ -111,6 +124,15 @@ export function spawnEnemy(
     maxHp: enemy.maxHp,
     isBoss: enemy.isBoss,
   });
+
+  if (!ctx.knownEnemies.has(enemy.enemyId)) {
+    ctx.knownEnemies.add(enemy.enemyId);
+    ctx.discoveredEnemies.push(enemy.enemyId);
+    ctx.events.emit({
+      type: 'NEW_ENEMY_ENCOUNTERED',
+      enemyId: enemy.enemyId,
+    });
+  }
 
   return enemy;
 }

@@ -16,6 +16,7 @@ export const MAP_ENDLESS: MapDefinition = {
   startingLives: 20,
   heroSpawn: { x: 960, y: 360 },
   unlockAfter: 'map_01',
+  worldMapPos: { x: 55, y: 22 },
   paths: [
     {
       id: 'north_road',

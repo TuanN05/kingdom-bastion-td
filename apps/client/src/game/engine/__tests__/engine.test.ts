@@ -1096,7 +1096,7 @@ describe('GameEngine — Core Simulation', () => {
       rCtx.hero.targetX = rEnemy.x;
       rCtx.hero.targetY = rEnemy.y;
 
-      rolandEngine.step(0.1);
+      rolandEngine.castHeroUltimate();
       expect(rolandSkills.length).toBe(1);
       expect(rolandSkills[0].heroId).toBe('sir_roland');
       expect(rolandSkills[0].skillName).toBe(HEROES.sir_roland.skill.name);
@@ -1122,7 +1122,7 @@ describe('GameEngine — Core Simulation', () => {
       lCtx.hero.targetX = lEnemy.x + 80;
       lCtx.hero.targetY = lEnemy.y;
 
-      lyraEngine.step(0.1);
+      lyraEngine.castHeroUltimate({ x: lEnemy.x, y: lEnemy.y });
       expect(lyraSkills.length).toBe(1);
       expect(lyraSkills[0].heroId).toBe('lyra');
       expect(lyraSkills[0].skillName).toBe(HEROES.lyra.skill.name);
@@ -1163,6 +1163,432 @@ describe('GameEngine — Core Simulation', () => {
       expect(towerStun).toBeDefined();
       expect(towerStun!.targetTowerId).toBe(towerId);
       expect(summon).toBeDefined();
+    });
+  });
+
+  describe('Packages B + C — Ignis, Active Ultimates, Synergies, Landmarks & Modes', () => {
+    it('supports Hero #3 Ignis firing splashing burning fireballs and casting Phoenix Nova', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'ignis',
+        unlockedTechNodes: [],
+      });
+      const ctx = getCtx(engine);
+      ctx.phase = 'wave_active';
+
+      const events: GameEngineEvent[] = [];
+      engine.subscribe((e) => events.push(e));
+
+      // Place Ignis near road
+      ctx.hero.x = 180;
+      ctx.hero.y = 140;
+      ctx.hero.targetX = 180;
+      ctx.hero.targetY = 140;
+
+      const e1 = spawnEnemy(ctx, 'orc_knight', 'main', 175, 1)!;
+      const e2 = spawnEnemy(ctx, 'harpy', 'main', 195, 1)!;
+
+      // Basic fireball fires and splashes + burns both ground and flying
+      engine.step(0.05);
+      expect(
+        engine.getRenderState().projectiles.some((p) => p.kind === 'fireball'),
+      ).toBe(true);
+
+      engine.step(0.35);
+      expect(e1.hp).toBeLessThan(e1.maxHp);
+      expect(e2.hp).toBeLessThan(e2.maxHp);
+      expect(e1.burnDps).toBe(10);
+
+      // Snapshot ultimate metadata
+      const snapBefore = engine.getSnapshot();
+      expect(snapBefore.hero.ultimateReady).toBe(true);
+      expect(snapBefore.hero.skillName).toBe('Phoenix Nova');
+      expect(snapBefore.hero.skillTargeting).toBe('ground');
+
+      // Cast Phoenix Nova at target position
+      const hpBeforeUlt = e1.hp;
+      expect(engine.castHeroUltimate({ x: e1.x, y: e1.y })).toBe(true);
+      expect(engine.castHeroUltimate({ x: e1.x, y: e1.y })).toBe(false); // On cooldown
+      expect(e1.hp).toBeLessThan(hpBeforeUlt - 60);
+      expect(e1.burnDps).toBe(24);
+      expect(engine.getRenderState().groundZones.some((z) => z.kind === 'burn' && z.radius === 135)).toBe(true);
+      expect(
+        events.some((e) => e.type === 'HERO_SKILL_USED' && e.heroId === 'ignis' && e.skillName === 'Phoenix Nova'),
+      ).toBe(true);
+
+      // Verify ultimate cooldown acceleration on basic attack hit (+1.2s) and kill (+2.5s)
+      const cdAfterCast = engine.getSnapshot().hero.ultimateCooldownRemaining;
+      const weak = spawnEnemy(ctx, 'goblin', 'main', 180, 1)!;
+      weak.hp = 5;
+      ctx.hero.attackTimer = 0;
+      engine.step(0.5);
+      const cdAfterKill = engine.getSnapshot().hero.ultimateCooldownRemaining;
+      // Elapsed 0.5s + hit acceleration 1.2s + kill acceleration 2.5s => at least 3.5s reduced!
+      expect(cdAfterCast - cdAfterKill).toBeGreaterThanOrEqual(3.5);
+    });
+
+    it('triggers Sir Roland Bastion Slam stun + knockback + self-heal via castHeroUltimate', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'sir_roland',
+        unlockedTechNodes: [],
+      });
+      const ctx = getCtx(engine);
+      ctx.phase = 'wave_active';
+
+      const golem = spawnEnemy(ctx, 'golem', 'main', 200, 1)!;
+      ctx.hero.x = golem.x;
+      ctx.hero.y = golem.y;
+      ctx.hero.targetX = golem.x;
+      ctx.hero.targetY = golem.y;
+      ctx.hero.hp = 150;
+
+      const distBefore = golem.pathDistance;
+      expect(engine.castHeroUltimate()).toBe(true);
+      expect(golem.stunRemaining).toBeCloseTo(2.5, 1);
+      expect(golem.pathDistance).toBeCloseTo(distBefore - 40, 1);
+      expect(ctx.hero.hp).toBeGreaterThan(150);
+    });
+
+    it('triggers all 4 Elemental Synergies (shatter, superconduct, inferno, holy_rally)', () => {
+      // 1. SHATTER: Slowed enemy hit by Artillery -> +45% dmg & 75px glacial AOE burst
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'lyra',
+          unlockedTechNodes: [],
+          rng: fixedRng(0.99),
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const synergies: string[] = [];
+        engine.subscribe((e) => {
+          if (e.type === 'SYNERGY_TRIGGERED') synergies.push(e.synergy);
+        });
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'artillery');
+        const g1 = spawnEnemy(ctx, 'golem', 'main', 165, 1)!;
+        const g2 = spawnEnemy(ctx, 'golem', 'main', 215, 1)!; // Within 75px shatter AOE
+        g1.slowFactor = 0.4;
+        g1.slowRemaining = 3.0;
+
+        engine.step(0.6);
+        expect(synergies).toContain('shatter');
+        expect(engine.getSnapshot().synergyCounts.shatter).toBeGreaterThanOrEqual(1);
+        expect(g2.hp).toBeLessThan(g2.maxHp);
+      }
+
+      // 2. SUPERCONDUCT: Poisoned enemy hit by Tesla Coil -> 40% Armor & MR shred for 4s
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'lyra',
+          unlockedTechNodes: [],
+          remoteConfig: { goldMultiplier: 10 },
+          rng: fixedRng(0.99),
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const synergies: string[] = [];
+        engine.subscribe((e) => {
+          if (e.type === 'SYNERGY_TRIGGERED') synergies.push(e.synergy);
+        });
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'artillery');
+        const artId = engine.getRenderState().towers[0].instanceId;
+        engine.upgradeTower(artId, 'artillery_2');
+        engine.upgradeTower(artId, 'artillery_3');
+        engine.upgradeTower(artId, 'artillery_4b');
+
+        const golem = spawnEnemy(ctx, 'golem', 'main', 165, 1)!;
+        golem.poisonDps = 18;
+        golem.poisonRemaining = 4.0;
+
+        engine.step(0.05);
+        expect(synergies).toContain('superconduct');
+        expect(golem.shredAmount).toBeCloseTo(0.4);
+        expect(golem.shredRemaining).toBeGreaterThan(3.5);
+      }
+
+      // 3. INFERNO: Burning enemy hit by Arcane Spire / Ignis -> True AoE detonation + burn spread
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'sir_roland',
+          unlockedTechNodes: [],
+          remoteConfig: { goldMultiplier: 10 },
+          rng: fixedRng(0.99),
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const synergies: string[] = [];
+        engine.subscribe((e) => {
+          if (e.type === 'SYNERGY_TRIGGERED') synergies.push(e.synergy);
+        });
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'mage');
+        const mageId = engine.getRenderState().towers[0].instanceId;
+        engine.upgradeTower(mageId, 'mage_2');
+        engine.upgradeTower(mageId, 'mage_3');
+        engine.upgradeTower(mageId, 'mage_4a');
+
+        const g1 = spawnEnemy(ctx, 'golem', 'main', 165, 1)!;
+        const g2 = spawnEnemy(ctx, 'golem', 'main', 210, 1)!; // Leading target (within 70px of g1)
+        g2.burnDps = 24;
+        g2.burnRemaining = 4.0;
+
+        engine.step(0.35);
+        expect(synergies).toContain('inferno');
+        expect(engine.getSnapshot().synergyCounts.inferno).toBeGreaterThanOrEqual(1);
+        expect(g1.hp).toBeLessThan(g1.maxHp);
+        expect(g1.burnDps).toBeGreaterThan(0);
+      }
+
+      // 4. HOLY RALLY: Paladin Keep within 180px of Sir Roland or Mage tower -> +25% armor & 2x regen
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'sir_roland',
+          unlockedTechNodes: [],
+          remoteConfig: { goldMultiplier: 10 },
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const synergies: string[] = [];
+        engine.subscribe((e) => {
+          if (e.type === 'SYNERGY_TRIGGERED') synergies.push(e.synergy);
+        });
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'barracks');
+        const barId = engine.getRenderState().towers[0].instanceId;
+        engine.upgradeTower(barId, 'barracks_2');
+        engine.upgradeTower(barId, 'barracks_3');
+        engine.upgradeTower(barId, 'barracks_4a');
+
+        // Move Sir Roland right next to the Paladins
+        const paladin = ctx.allies[0];
+        ctx.hero.x = paladin.x;
+        ctx.hero.y = paladin.y;
+        ctx.hero.targetX = paladin.x;
+        ctx.hero.targetY = paladin.y;
+        paladin.hp = 150;
+        paladin.selfHealTimer = 0.05;
+
+        engine.step(0.1);
+        expect(paladin.holyRallyBuffed).toBe(true);
+        expect(synergies).toContain('holy_rally');
+        // 2x self-heal = +64 HP (150 -> 214)
+        expect(paladin.hp).toBeGreaterThanOrEqual(214);
+      }
+    });
+
+    it('activates all 5 interactive map landmarks with their distinct tactical effects', () => {
+      // Map 01: Scout Windmill (+18% tower range within 260px)
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'sir_roland',
+          unlockedTechNodes: [],
+          remoteConfig: { goldMultiplier: 5 },
+        });
+        // m1_s5 (565, 380) is ~157px from scout_windmill (485, 245)
+        engine.buildTower('m1_s5', 'archer');
+        const baseRange = engine.getRenderState().towers[0].range;
+        expect(engine.getSnapshot().landmark?.kind).toBe('scout_windmill');
+        expect(engine.activateLandmark()).toBe(true);
+        expect(engine.getRenderState().towers[0].range).toBe(Math.round(baseRange * 1.18));
+        expect(engine.getAchievementStats().landmarkActivations).toBe(1);
+      }
+
+      // Map 02: Bog Snare (60% slow for 6s to ground enemies near targetPos)
+      {
+        const engine = new GameEngine({
+          mapId: 'map_02',
+          heroId: 'sir_roland',
+          unlockedTechNodes: [],
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const lm = MAPS.map_02.landmark!;
+        const e = spawnEnemy(ctx, 'orc_knight', MAPS.map_02.paths[0].id, 0, 1)!;
+        e.x = lm.targetPos.x;
+        e.y = lm.targetPos.y;
+        expect(engine.activateLandmark()).toBe(true);
+        expect(e.slowFactor).toBeCloseTo(0.6);
+        expect(e.slowRemaining).toBeCloseTo(6.0);
+      }
+
+      // Map 03: Glacial Avalanche (90 true dmg + 2.2s freeze + 60px pushback)
+      {
+        const engine = new GameEngine({
+          mapId: 'map_03',
+          heroId: 'sir_roland',
+          unlockedTechNodes: [],
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const lm = MAPS.map_03.landmark!;
+        const e = spawnEnemy(ctx, 'golem', MAPS.map_03.paths[0].id, 200, 1)!;
+        e.x = lm.targetPos.x;
+        e.y = lm.targetPos.y;
+        const hpBefore = e.hp;
+        expect(engine.activateLandmark()).toBe(true);
+        expect(e.hp).toBe(hpBefore - 90);
+        expect(e.stunRemaining).toBeCloseTo(2.2);
+        expect(e.pathDistance).toBeCloseTo(140, 1);
+      }
+
+      // Map 04: Magma Geyser (manual + 18s auto-eruption with 110 magic dmg + burn + burn zone)
+      {
+        const engine = new GameEngine({
+          mapId: 'map_04',
+          heroId: 'sir_roland',
+          unlockedTechNodes: [],
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const lm = MAPS.map_04.landmark!;
+        const activated: string[] = [];
+        engine.subscribe((ev) => {
+          if (ev.type === 'LANDMARK_ACTIVATED') activated.push(ev.kind);
+        });
+
+        // Fast-forward autoTimer to trigger automatic eruption
+        ctx.landmark!.autoTimer = 0.05;
+        const e = spawnEnemy(ctx, 'golem', MAPS.map_04.paths[0].id, 100, 1)!;
+        e.x = lm.targetPos.x;
+        e.y = lm.targetPos.y;
+        const hpBefore = e.hp;
+        // Freeze movement so enemy stays at targetPos during tick
+        e.stunRemaining = 1.0;
+
+        engine.step(0.1);
+        expect(activated).toContain('magma_geyser');
+        expect(e.hp).toBeLessThan(hpBefore);
+        expect(e.burnDps).toBe(22);
+        expect(engine.getRenderState().groundZones.some((z) => z.kind === 'burn')).toBe(true);
+      }
+
+      // Map 05: Royal Ballista (380 dmg with 0.7 armor pierce along central lane)
+      {
+        const engine = new GameEngine({
+          mapId: 'map_05',
+          heroId: 'sir_roland',
+          unlockedTechNodes: [],
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const lm = MAPS.map_05.landmark!;
+        const e = spawnEnemy(ctx, 'golem', MAPS.map_05.paths[0].id, 100, 1)!;
+        e.x = lm.targetPos.x - 100;
+        e.y = lm.targetPos.y;
+        const hpBefore = e.hp;
+
+        expect(engine.activateLandmark()).toBe(true);
+        // Golem armor 0.65 pierced by 70% => effective 0.195 => ~306 dmg
+        expect(hpBefore - e.hp).toBeGreaterThan(280);
+      }
+    });
+
+    it('enforces Heroic (6 waves, 1 life) and Iron (1 mega-wave, 1 life, 2 allowed towers) modes', () => {
+      // Heroic mode
+      const heroic = new GameEngine({
+        mapId: 'map_01',
+        mode: 'heroic',
+        heroId: 'lyra',
+        unlockedTechNodes: [],
+      });
+      const hSnap = heroic.getSnapshot();
+      expect(hSnap.mode).toBe('heroic');
+      expect(hSnap.lives).toBe(1);
+      expect(hSnap.maxLives).toBe(1);
+      expect(hSnap.totalWaves).toBe(6);
+      expect(hSnap.gold).toBe(Math.round(MAPS.map_01.startingGold * 1.45));
+      expect(validateSubmittedRun(heroic.getRunSummary()).valid).toBe(true);
+
+      // Iron mode
+      const iron = new GameEngine({
+        mapId: 'map_01',
+        mode: 'iron',
+        heroId: 'lyra',
+        unlockedTechNodes: [],
+      });
+      const iSnap = iron.getSnapshot();
+      expect(iSnap.mode).toBe('iron');
+      expect(iSnap.lives).toBe(1);
+      expect(iSnap.totalWaves).toBe(1);
+      expect(iSnap.gold).toBe(Math.round(MAPS.map_01.startingGold * 2.15));
+      expect(iSnap.allowedTowers.length).toBe(2);
+
+      // Allowed tower builds, disallowed tower is rejected
+      const allowed = iSnap.allowedTowers[0];
+      const disallowed = (['archer', 'barracks', 'mage', 'artillery'] as const).find(
+        (t) => !iSnap.allowedTowers.includes(t),
+      )!;
+      expect(iron.buildTower(MAPS.map_01.buildSlots[0].id, disallowed)).toBe(false);
+      expect(iron.buildTower(MAPS.map_01.buildSlots[0].id, allowed)).toBe(true);
+      expect(validateSubmittedRun(iron.getRunSummary()).valid).toBe(true);
+    });
+
+    it('tracks Kill Streaks, activeBoss, nextWavePreview, NEW_ENEMY_ENCOUNTERED, and AchievementStats', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'ignis',
+        unlockedTechNodes: [],
+        knownEnemies: ['goblin'], // Goblin already known -> should NOT emit NEW_ENEMY_ENCOUNTERED
+      });
+      const ctx = getCtx(engine);
+
+      // Next wave preview summarizes Wave 1 (8 goblins)
+      const preview = engine.getSnapshot().nextWavePreview;
+      expect(preview).toEqual([{ enemyId: 'goblin', count: 8 }]);
+
+      const streakEvents: Array<Extract<GameEngineEvent, { type: 'KILL_STREAK' }>> = [];
+      const encountered: string[] = [];
+      engine.subscribe((e) => {
+        if (e.type === 'KILL_STREAK') streakEvents.push(e);
+        if (e.type === 'NEW_ENEMY_ENCOUNTERED') encountered.push(e.enemyId);
+      });
+
+      ctx.phase = 'wave_active';
+
+      // Spawn boss -> activeBoss populated + NEW_ENEMY_ENCOUNTERED fires once for boss_warlord
+      const boss = spawnEnemy(ctx, 'boss_warlord', 'main', 200, 1)!;
+      expect(engine.getSnapshot().activeBoss).toEqual({
+        enemyId: 'boss_warlord',
+        name: ENEMIES.boss_warlord.name,
+        hp: boss.maxHp,
+        maxHp: boss.maxHp,
+      });
+      expect(encountered).toEqual(['boss_warlord']);
+
+      // Spawn 9 weak goblins + weak boss and wipe all 10 with Phoenix Nova -> 10x KILL_STREAK!
+      boss.hp = 10;
+      for (let i = 0; i < 9; i++) {
+        const g = spawnEnemy(ctx, 'goblin', 'main', 190 + i * 2, 1)!;
+        g.hp = 10;
+      }
+      // Goblin was in knownEnemies so encountered still only has boss_warlord
+      expect(encountered).toEqual(['boss_warlord']);
+
+      const goldBefore = engine.getSnapshot().gold;
+      expect(engine.castHeroUltimate({ x: boss.x, y: boss.y })).toBe(true);
+      expect(streakEvents.length).toBe(1);
+      expect(streakEvents[0].count).toBe(10);
+      expect(streakEvents[0].bonusGold).toBe(10);
+      expect(engine.getSnapshot().gold).toBeGreaterThan(goldBefore + 10);
+      expect(engine.getSnapshot().killStreak).toBe(10);
+
+      const stats = engine.getAchievementStats();
+      expect(stats.maxKillStreak).toBe(10);
+      expect(stats.bossKilled).toBe(true);
+      expect(stats.discoveredEnemies).toEqual(['boss_warlord']);
+
+      // After 3.6s without kills, killStreak resets to 0 (maxKillStreak stays 10)
+      engine.step(3.6);
+      expect(engine.getSnapshot().killStreak).toBe(0);
+      expect(engine.getSnapshot().activeBoss).toBeNull();
+      expect(engine.getAchievementStats().maxKillStreak).toBe(10);
     });
   });
 });

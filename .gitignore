@@ -42,3 +42,7 @@ assets-packs/
 Thumbs.db
 *.swp
 .idea/
+
+# Python cache
+__pycache__/
+*.pyc

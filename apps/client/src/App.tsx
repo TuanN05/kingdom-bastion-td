@@ -2,27 +2,38 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
-import type { MapId } from '@kingdom-bastion/shared';
+import type { GameMode, MapId } from '@kingdom-bastion/shared';
 import { AudioManager } from './game/audio';
 import { useAuthStore, useProfileStore } from './state';
-import { AccountModal, SettingsModal } from './ui/components';
+import { AccountModal, AchievementToast, SettingsModal } from './ui/components';
 import {
+  AchievementsScreen,
   BattleScreen,
+  CodexScreen,
   LeaderboardScreen,
   TechTreeScreen,
   TitleScreen,
   WorldMapScreen,
 } from './ui/screens';
 
-type ScreenName = 'title' | 'world_map' | 'battle' | 'tech_tree' | 'leaderboard';
+type ScreenName =
+  | 'title'
+  | 'world_map'
+  | 'battle'
+  | 'tech_tree'
+  | 'leaderboard'
+  | 'codex'
+  | 'achievements';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<ScreenName>('title');
   const [previousScreen, setPreviousScreen] = useState<ScreenName>('title');
   const [activeMapId, setActiveMapId] = useState<MapId>('map_01');
+  const [activeGameMode, setActiveGameMode] = useState<GameMode>('campaign');
   const [leaderboardMapId, setLeaderboardMapId] = useState<MapId>('map_01');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [libraryOverlayOpen, setLibraryOverlayOpen] = useState(false);
 
   const audioRef = useRef<AudioManager | null>(null);
   const [audio, setAudio] = useState<AudioManager | null>(null);
@@ -91,13 +102,20 @@ export const App: React.FC = () => {
     let backHandle: { remove: () => Promise<void> } | null = null;
 
     void CapacitorApp.addListener('backButton', () => {
-      if (accountOpen) {
+      if (libraryOverlayOpen) {
+        setLibraryOverlayOpen(false);
+      } else if (accountOpen) {
         setAccountOpen(false);
       } else if (settingsOpen) {
         setSettingsOpen(false);
       } else if (screen === 'battle') {
         setSettingsOpen(true);
-      } else if (screen === 'tech_tree' || screen === 'leaderboard') {
+      } else if (
+        screen === 'tech_tree' ||
+        screen === 'leaderboard' ||
+        screen === 'codex' ||
+        screen === 'achievements'
+      ) {
         setScreen(previousScreen === 'battle' ? 'world_map' : previousScreen);
       } else if (screen === 'world_map') {
         setScreen('title');
@@ -111,7 +129,7 @@ export const App: React.FC = () => {
     return () => {
       void backHandle?.remove();
     };
-  }, [accountOpen, settingsOpen, screen, previousScreen]);
+  }, [libraryOverlayOpen, accountOpen, settingsOpen, screen, previousScreen]);
 
   const navigateTo = useCallback(
     (next: ScreenName) => {
@@ -122,20 +140,27 @@ export const App: React.FC = () => {
     [screen],
   );
 
-  const handleStartBattle = useCallback((mapId: MapId) => {
+  const handleStartBattle = useCallback((mapId: MapId, mode: GameMode = 'campaign') => {
     audioRef.current?.playSfx('sfx.ui_click');
     setActiveMapId(mapId);
+    setActiveGameMode(mapId === 'endless' ? 'campaign' : mode);
     setPreviousScreen('world_map');
     setScreen('battle');
   }, []);
+
+  const returnFromSubscreen = useCallback(() => {
+    navigateTo(previousScreen === 'battle' ? 'world_map' : previousScreen);
+  }, [navigateTo, previousScreen]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#120e0a]">
       {screen === 'title' && (
         <TitleScreen
           onPlayCampaign={() => navigateTo('world_map')}
-          onPlayEndless={() => handleStartBattle('endless')}
+          onPlayEndless={() => handleStartBattle('endless', 'campaign')}
           onOpenTechTree={() => navigateTo('tech_tree')}
+          onOpenCodex={() => navigateTo('codex')}
+          onOpenAchievements={() => navigateTo('achievements')}
           onOpenLeaderboard={() => {
             setLeaderboardMapId('map_01');
             navigateTo('leaderboard');
@@ -156,6 +181,8 @@ export const App: React.FC = () => {
           initialMapId={activeMapId}
           onStartBattle={handleStartBattle}
           onOpenTechTree={() => navigateTo('tech_tree')}
+          onOpenCodex={() => navigateTo('codex')}
+          onOpenAchievements={() => navigateTo('achievements')}
           onOpenLeaderboard={(mapId) => {
             setLeaderboardMapId(mapId);
             navigateTo('leaderboard');
@@ -167,6 +194,7 @@ export const App: React.FC = () => {
       {screen === 'battle' && audio && (
         <BattleScreen
           mapId={activeMapId}
+          mode={activeGameMode}
           audio={audio}
           onExitToMap={() => navigateTo('world_map')}
           onOpenTechTree={() => navigateTo('tech_tree')}
@@ -175,20 +203,16 @@ export const App: React.FC = () => {
         />
       )}
 
-      {screen === 'tech_tree' && (
-        <TechTreeScreen
-          onBack={() =>
-            navigateTo(previousScreen === 'battle' ? 'world_map' : previousScreen)
-          }
-        />
-      )}
+      {screen === 'tech_tree' && <TechTreeScreen onBack={returnFromSubscreen} />}
+
+      {screen === 'codex' && <CodexScreen onBack={returnFromSubscreen} />}
+
+      {screen === 'achievements' && <AchievementsScreen onBack={returnFromSubscreen} />}
 
       {screen === 'leaderboard' && (
         <LeaderboardScreen
           initialMapId={leaderboardMapId}
-          onBack={() =>
-            navigateTo(previousScreen === 'battle' ? 'world_map' : previousScreen)
-          }
+          onBack={returnFromSubscreen}
         />
       )}
 
@@ -196,6 +220,10 @@ export const App: React.FC = () => {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onOpenAccount={() => setAccountOpen(true)}
+        onOpenLibrary={() => {
+          audioRef.current?.playSfx('sfx.ui_click');
+          setLibraryOverlayOpen(true);
+        }}
         onQuitBattle={
           screen === 'battle'
             ? () => {
@@ -206,7 +234,23 @@ export const App: React.FC = () => {
         }
       />
 
+      {/* Mid-Battle / Anywhere Royal Library Overlay (preserves paused BattleScreen!) */}
+      {libraryOverlayOpen && (
+        <div className="fixed inset-0 z-50">
+          <CodexScreen
+            isOverlay
+            onBack={() => {
+              audioRef.current?.playSfx('sfx.ui_click');
+              setLibraryOverlayOpen(false);
+            }}
+          />
+        </div>
+      )}
+
       <AccountModal open={accountOpen} onClose={() => setAccountOpen(false)} />
+
+      {/* Global Live Achievement Unlocked Toast */}
+      <AchievementToast />
     </div>
   );
 };

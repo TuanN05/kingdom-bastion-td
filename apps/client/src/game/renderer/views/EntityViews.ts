@@ -1,5 +1,11 @@
 import Phaser from 'phaser';
-import type { BuildSlot, EnemyId, Vec2 } from '@kingdom-bastion/shared';
+import type {
+  BuildSlot,
+  EnemyId,
+  HeroId,
+  LandmarkSnapshot,
+  Vec2,
+} from '@kingdom-bastion/shared';
 import type {
   RenderAlly,
   RenderEnemy,
@@ -7,6 +13,7 @@ import type {
   RenderProjectile,
   RenderTower,
 } from '../../engine';
+import { getLandmarkText, tStatic } from '../../../i18n';
 import { sheetTextureKey, unitAnimKey } from '../types';
 import type { VfxPool } from '../vfx/VfxPool';
 
@@ -1713,6 +1720,10 @@ interface HeroRigCalibration {
   swordOriginY: number;
   bowX: number;
   bowY: number;
+  staffX: number;
+  staffY: number;
+  staffOriginX: number;
+  staffOriginY: number;
 }
 
 const ROLAND_RIG: HeroRigCalibration = {
@@ -1734,6 +1745,10 @@ const ROLAND_RIG: HeroRigCalibration = {
   swordOriginY: 88 / 128,
   bowX: 31,
   bowY: -80,
+  staffX: 24,
+  staffY: -76,
+  staffOriginX: 0.5,
+  staffOriginY: 0.68,
 };
 
 const LYRA_RIG: HeroRigCalibration = {
@@ -1755,7 +1770,48 @@ const LYRA_RIG: HeroRigCalibration = {
   swordOriginY: 0.6875,
   bowX: 31,
   bowY: -80,
+  staffX: 24,
+  staffY: -76,
+  staffOriginX: 0.5,
+  staffOriginY: 0.68,
 };
+
+const IGNIS_RIG: HeroRigCalibration = {
+  rigScale: 0.54,
+  bodyX: 0,
+  bodyY: -92,
+  capeX: -4,
+  capeY: -99,
+  capeOriginX: 0.67,
+  capeOriginY: 0.22,
+  legBackX: -11.5,
+  legFrontX: 11.5,
+  legY: -53,
+  shieldX: -27,
+  shieldY: -72,
+  swordX: 23,
+  swordY: -80,
+  swordOriginX: 0.3125,
+  swordOriginY: 0.6875,
+  bowX: 31,
+  bowY: -80,
+  staffX: 37,
+  staffY: -73,
+  staffOriginX: 0.5,
+  staffOriginY: 0.68,
+};
+
+function getHeroCalibration(heroId: HeroId): HeroRigCalibration {
+  if (heroId === 'sir_roland') return ROLAND_RIG;
+  if (heroId === 'ignis') return IGNIS_RIG;
+  return LYRA_RIG;
+}
+
+function getHeroAccentColor(heroId: HeroId): number {
+  if (heroId === 'sir_roland') return 0xfbbf24;
+  if (heroId === 'ignis') return 0xf97316;
+  return 0x38bdf8;
+}
 
 export class HeroView {
   private readonly scene: Phaser.Scene;
@@ -1776,6 +1832,8 @@ export class HeroView {
   private readonly shieldPart: Phaser.GameObjects.Image;
   private readonly bowPart: Phaser.GameObjects.Image;
   private readonly arrowChargePart: Phaser.GameObjects.Image;
+  private readonly staffPart: Phaser.GameObjects.Image;
+  private readonly staffFlameGlow: Phaser.GameObjects.Image;
   private readonly bowMoteA: Phaser.GameObjects.Image;
   private readonly bowMoteB: Phaser.GameObjects.Image;
 
@@ -1795,7 +1853,7 @@ export class HeroView {
   private readonly levelText: Phaser.GameObjects.Text;
   private readonly respawnText: Phaser.GameObjects.Text;
 
-  private currentHeroId: 'sir_roland' | 'lyra' | null = null;
+  private currentHeroId: HeroId | null = null;
   private hasArticulatedParts = false;
   private isFallbackSheet = false;
   private wasDead = false;
@@ -1821,6 +1879,7 @@ export class HeroView {
   private afterimageTimer = 0;
   private dustTimer = 0;
   private memorialMoteTimer = 0;
+  private staffEmberTimer = 0;
 
   constructor(scene: Phaser.Scene, vfx: VfxPool) {
     this.scene = scene;
@@ -1869,6 +1928,16 @@ export class HeroView {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setOrigin(0.25, 0.5)
       .setVisible(false);
+    this.staffPart = scene.add
+      .image(25, -72, 'vfx.circle')
+      .setOrigin(0.5, 0.68)
+      .setVisible(false);
+    this.staffFlameGlow = scene.add
+      .image(25, -124, 'vfx.soft_glow')
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(0xf97316)
+      .setScale(0.75)
+      .setVisible(false);
 
     this.rigContainer = scene.add.container(0, 0, [
       this.capePart,
@@ -1879,6 +1948,8 @@ export class HeroView {
       this.swordPart,
       this.bowPart,
       this.arrowChargePart,
+      this.staffPart,
+      this.staffFlameGlow,
     ]);
 
     this.bowMoteA = scene.add
@@ -1917,7 +1988,7 @@ export class HeroView {
 
     this.levelText = scene.add
       .text(0, 0, '1', {
-        fontFamily: 'system-ui, sans-serif',
+        fontFamily: "'Be Vietnam Pro', 'Inter', Arial, sans-serif",
         fontSize: '11px',
         fontStyle: 'bold',
         color: '#fef08a',
@@ -1927,7 +1998,7 @@ export class HeroView {
 
     this.respawnText = scene.add
       .text(0, 0, '', {
-        fontFamily: 'system-ui, sans-serif',
+        fontFamily: "'Be Vietnam Pro', 'Inter', Arial, sans-serif",
         fontSize: '13px',
         fontStyle: 'bold',
         color: '#fca5a5',
@@ -1980,8 +2051,7 @@ export class HeroView {
 
     // Level-Up celebration!
     if (this.lastLevel > 0 && hero.level > this.lastLevel) {
-      const lvlColor = hero.heroId === 'lyra' ? 0x38bdf8 : 0xfbbf24;
-      this.vfx.spawnHeroLevelUp(hero.x, hero.y, hero.level, lvlColor);
+      this.vfx.spawnHeroLevelUp(hero.x, hero.y, hero.level, getHeroAccentColor(hero.heroId));
     }
     if (this.lastLevel !== hero.level) {
       this.lastLevel = hero.level;
@@ -2026,7 +2096,7 @@ export class HeroView {
       hero.level >= 10 ? 1.26 : hero.level >= 7 ? 1.16 : hero.level >= 4 ? 1.08 : 1.0;
 
     // Ground isometric rotating magic rune seal
-    const sealTint = hero.heroId === 'lyra' ? 0x38bdf8 : 0xfbbf24;
+    const sealTint = getHeroAccentColor(hero.heroId);
     this.auraSealContainer
       .setPosition(hero.x, hero.y + 11)
       .setScale(lvlTierScale, 0.54 * lvlTierScale)
@@ -2034,7 +2104,7 @@ export class HeroView {
     this.auraSealSprite
       .setTint(sealTint)
       .setAlpha(hero.isDead ? 0.28 : 0.64 + 0.22 * pulse);
-    this.auraSealSprite.rotation += dt * (hero.heroId === 'lyra' ? -0.75 : 0.62);
+    this.auraSealSprite.rotation += dt * (hero.heroId === 'lyra' ? -0.75 : 0.68);
 
     this.auraGlow
       .setPosition(hero.x, hero.y + 10)
@@ -2050,7 +2120,11 @@ export class HeroView {
       this.bowMoteB.setVisible(false);
 
       const memorialKey =
-        hero.heroId === 'sir_roland' ? 'hero.roland_memorial' : 'hero.lyra_memorial';
+        hero.heroId === 'sir_roland'
+          ? 'hero.roland_memorial'
+          : hero.heroId === 'ignis'
+            ? 'hero.ignis_memorial'
+            : 'hero.lyra_memorial';
       const hasMemorial = this.scene.textures.exists(memorialKey);
 
       if (hasMemorial) {
@@ -2104,7 +2178,7 @@ export class HeroView {
       this.respawnText
         .setVisible(true)
         .setPosition(hero.x, hero.y - 54)
-        .setText(`${Math.ceil(hero.respawnRemaining)}s`);
+        .setText(tStatic('common.secondsShort', { sec: Math.ceil(hero.respawnRemaining) }));
 
       this.wasDead = true;
       return;
@@ -2118,7 +2192,8 @@ export class HeroView {
     let skillProgress = 0;
     if (this.skillTimer > 0) {
       skillProgress = 1 - this.skillTimer / this.skillDuration;
-      const peakH = hero.heroId === 'sir_roland' ? 42 : 36;
+      const peakH =
+        hero.heroId === 'sir_roland' ? 42 : hero.heroId === 'ignis' ? 34 : 36;
       jumpHeight = Math.sin(skillProgress * Math.PI) * peakH;
 
       // Trigger ultimate impact VFX at exact dramatic peak/slam moment
@@ -2135,6 +2210,13 @@ export class HeroView {
             this.skillTarget.y,
             this.skillRadius,
           );
+        } else if (hero.heroId === 'ignis' && skillProgress >= 0.3) {
+          this.skillImpactFired = true;
+          this.vfx.spawnHeroPhoenixNova(
+            { x: hero.x, y: hero.y - jumpHeight },
+            this.skillTarget,
+            this.skillRadius,
+          );
         }
       }
     }
@@ -2146,7 +2228,7 @@ export class HeroView {
       .setScale(0.86 * shadowScale, 0.72 * shadowScale)
       .setAlpha(0.54 * shadowScale);
 
-    // Sprint afterimage ghosts & footstep dust
+    // Sprint afterimage ghosts & trail sparks
     if (moving) {
       this.afterimageTimer -= dt;
       if (this.afterimageTimer <= 0) {
@@ -2154,15 +2236,22 @@ export class HeroView {
         const bodyTex = this.hasArticulatedParts
           ? hero.heroId === 'sir_roland'
             ? 'hero.roland_body'
-            : 'hero.lyra_body'
+            : hero.heroId === 'ignis'
+              ? 'hero.ignis_body'
+              : 'hero.lyra_body'
           : this.fallbackSprite.texture.key;
-        const ghostTint = hero.heroId === 'sir_roland' ? 0x60a5fa : 0x38bdf8;
+        const ghostTint =
+          hero.heroId === 'sir_roland'
+            ? 0x60a5fa
+            : hero.heroId === 'ignis'
+              ? 0xf97316
+              : 0x38bdf8;
         this.vfx.spawnAfterimageGhost(
           bodyTex,
           hero.x,
           hero.y - 36 - jumpHeight,
           !this.facingRight,
-          this.hasArticulatedParts ? 0.56 : 0.96,
+          this.hasArticulatedParts ? 0.54 : 0.96,
           ghostTint,
           this.facingRight ? 0.14 : -0.14,
           depth - 1,
@@ -2184,9 +2273,45 @@ export class HeroView {
             gravity: -18,
             additive: true,
           });
+        } else if (hero.heroId === 'ignis') {
+          this.vfx.spawnBurst(hero.x, hero.y + 10, {
+            count: 2,
+            color: 0xfb923c,
+            texture: 'vfx.spark',
+            speedMin: 16,
+            speedMax: 48,
+            scaleStart: 0.3,
+            scaleEnd: 0.04,
+            duration: 0.36,
+            gravity: -35,
+            additive: true,
+          });
         } else {
           this.vfx.spawnFootstepDust(hero.x, hero.y, false);
         }
+      }
+    }
+
+    // Periodic rising flame ember motes around Ignis's staff
+    if (hero.heroId === 'ignis') {
+      this.staffEmberTimer -= dt;
+      if (this.staffEmberTimer <= 0) {
+        this.staffEmberTimer = 0.22;
+        const sign = this.facingRight ? 1 : -1;
+        this.vfx.spawnBurst(hero.x + sign * 14, hero.y - 52 - jumpHeight, {
+          count: 1,
+          color: Math.random() < 0.5 ? 0xf97316 : 0xfde047,
+          texture: 'vfx.spark',
+          speedMin: 12,
+          speedMax: 34,
+          scaleStart: 0.28,
+          scaleEnd: 0.04,
+          duration: 0.55,
+          gravity: -55,
+          additive: true,
+          angleCenter: -Math.PI / 2,
+          angleSpread: 0.9,
+        });
       }
     }
 
@@ -2241,9 +2366,10 @@ export class HeroView {
     this.respawnText.destroy();
   }
 
-  private configureHeroRig(heroId: 'sir_roland' | 'lyra'): void {
+  private configureHeroRig(heroId: HeroId): void {
     this.currentHeroId = heroId;
     const isRoland = heroId === 'sir_roland';
+    const isIgnis = heroId === 'ignis';
 
     const requiredKeys = isRoland
       ? [
@@ -2253,31 +2379,50 @@ export class HeroView {
           'hero.roland_shield',
           'hero.roland_sword',
         ]
-      : [
-          'hero.lyra_body',
-          'hero.lyra_cape',
-          'hero.lyra_leg',
-          'hero.lyra_bow',
-          'hero.lyra_arrow_charge',
-        ];
+      : isIgnis
+        ? ['hero.ignis_body', 'hero.ignis_cape', 'hero.ignis_leg', 'hero.ignis_staff']
+        : [
+            'hero.lyra_body',
+            'hero.lyra_cape',
+            'hero.lyra_leg',
+            'hero.lyra_bow',
+            'hero.lyra_arrow_charge',
+          ];
 
     this.hasArticulatedParts = requiredKeys.every((k) => this.scene.textures.exists(k));
 
     if (this.hasArticulatedParts) {
-      const cal = isRoland ? ROLAND_RIG : LYRA_RIG;
-      this.bodyPart
-        .setTexture(isRoland ? 'hero.roland_body' : 'hero.lyra_body')
-        .setPosition(cal.bodyX, cal.bodyY);
+      const cal = getHeroCalibration(heroId);
+      const bodyKey = isRoland
+        ? 'hero.roland_body'
+        : isIgnis
+          ? 'hero.ignis_body'
+          : 'hero.lyra_body';
+      const capeKey = isRoland
+        ? 'hero.roland_cape'
+        : isIgnis
+          ? 'hero.ignis_cape'
+          : 'hero.lyra_cape';
+      const legKey = isRoland
+        ? 'hero.roland_leg'
+        : isIgnis
+          ? 'hero.ignis_leg'
+          : 'hero.lyra_leg';
+
+      this.bodyPart.setTexture(bodyKey).setPosition(cal.bodyX, cal.bodyY);
       this.capePart
-        .setTexture(isRoland ? 'hero.roland_cape' : 'hero.lyra_cape')
+        .setTexture(capeKey)
         .setOrigin(cal.capeOriginX, cal.capeOriginY)
         .setPosition(cal.capeX, cal.capeY);
-      this.legBackPart
-        .setTexture(isRoland ? 'hero.roland_leg' : 'hero.lyra_leg')
-        .setPosition(cal.legBackX, cal.legY);
-      this.legFrontPart
-        .setTexture(isRoland ? 'hero.roland_leg' : 'hero.lyra_leg')
-        .setPosition(cal.legFrontX, cal.legY);
+      this.legBackPart.setTexture(legKey).setPosition(cal.legBackX, cal.legY);
+      this.legFrontPart.setTexture(legKey).setPosition(cal.legFrontX, cal.legY);
+
+      this.swordPart.setVisible(false);
+      this.shieldPart.setVisible(false);
+      this.bowPart.setVisible(false);
+      this.arrowChargePart.setVisible(false);
+      this.staffPart.setVisible(false);
+      this.staffFlameGlow.setVisible(false);
 
       if (isRoland) {
         this.swordPart
@@ -2289,11 +2434,14 @@ export class HeroView {
           .setTexture('hero.roland_shield')
           .setPosition(cal.shieldX, cal.shieldY)
           .setVisible(true);
-        this.bowPart.setVisible(false);
-        this.arrowChargePart.setVisible(false);
+      } else if (isIgnis) {
+        this.staffPart
+          .setTexture('hero.ignis_staff')
+          .setOrigin(cal.staffOriginX, cal.staffOriginY)
+          .setPosition(cal.staffX, cal.staffY)
+          .setVisible(true);
+        this.staffFlameGlow.setVisible(true);
       } else {
-        this.swordPart.setVisible(false);
-        this.shieldPart.setVisible(false);
         this.bowPart
           .setTexture('hero.lyra_bow')
           .setPosition(cal.bowX, cal.bowY)
@@ -2320,7 +2468,8 @@ export class HeroView {
     depth: number,
   ): void {
     const isRoland = hero.heroId === 'sir_roland';
-    const cal = isRoland ? ROLAND_RIG : LYRA_RIG;
+    const isIgnis = hero.heroId === 'ignis';
+    const cal = getHeroCalibration(hero.heroId);
     const facingSign = this.facingRight ? 1 : -1;
 
     // Base breathing & sprint stride
@@ -2471,6 +2620,73 @@ export class HeroView {
       this.shieldPart
         .setPosition(cal.shieldX + shieldOffX, cal.shieldY - strideBob * 0.4 + shieldOffY)
         .setRotation(shieldRot);
+    } else if (isIgnis) {
+      // IGNIS — Pyromancer Staff Cast & Phoenix Nova Leap
+      this.bowMoteA.setVisible(false);
+      this.bowMoteB.setVisible(false);
+
+      let staffRot = 0.08 + Math.sin(t * 2.8) * 0.06;
+      let staffOffX = 0;
+      let staffOffY = 0;
+      let flameScale = 0.72 + Math.sin(t * 7.5) * 0.12;
+
+      if (this.skillTimer > 0) {
+        // Blazing white-orange airborne Phoenix Nova cast!
+        this.bodyPart.setTint(skillProgress < 0.85 ? 0xfed7aa : 0xffffff);
+        staffRot = Phaser.Math.Linear(-0.55, 0.55, Math.min(1, skillProgress * 1.4));
+        staffOffY = -14 * Math.sin(skillProgress * Math.PI);
+        flameScale = 1.45 + Math.sin(skillProgress * Math.PI) * 0.55;
+      } else {
+        this.bodyPart.clearTint();
+        if (this.attackTimer > 0) {
+          const p = 1 - this.attackTimer / this.attackDuration;
+          if (p < 0.42) {
+            const u = p / 0.42;
+            staffRot = Phaser.Math.Linear(0.08, -0.45, u);
+            staffOffY = -10 * u;
+            flameScale = 0.85 + u * 0.65;
+          } else {
+            const u = (p - 0.42) / 0.58;
+            const snap = Math.sin(u * Math.PI);
+            staffRot = Phaser.Math.Linear(-0.45, 0.52, Math.min(1, u * 1.6));
+            staffOffX = 12 * snap;
+            flameScale = 1.4 - u * 0.65;
+            if (!this.cleaveFiredForAttack) {
+              this.cleaveFiredForAttack = true;
+              const tipX = hero.x + facingSign * 22;
+              const tipY = hero.y - 52;
+              this.vfx.spawnRing(tipX, tipY, 0xf97316, 26, 0.22, 0.92);
+              this.vfx.spawnBurst(tipX, tipY, {
+                count: 6,
+                color: 0xfef08a,
+                texture: 'vfx.spark',
+                speedMin: 40,
+                speedMax: 115,
+                scaleStart: 0.42,
+                scaleEnd: 0.04,
+                duration: 0.24,
+                gravity: -20,
+                additive: true,
+                angleCenter: this.attackAngle,
+                angleSpread: 0.9,
+              });
+            }
+          }
+        }
+      }
+
+      const sx = cal.staffX + staffOffX;
+      const sy = cal.staffY - strideBob * 0.45 + staffOffY;
+      this.staffPart.setPosition(sx, sy).setRotation(staffRot);
+      // Position ADD flame glow cleanly at the top flame cradle of Ignis's staff
+      const tipOffX = Math.sin(staffRot) * 56;
+      const tipOffY = -Math.cos(staffRot) * 56;
+      this.staffFlameGlow
+        .setVisible(true)
+        .setPosition(sx + tipOffX, sy + tipOffY)
+        .setTint(this.skillTimer > 0 ? 0xfef08a : 0xf97316)
+        .setScale(flameScale)
+        .setAlpha(0.72 + Math.sin(t * 11) * 0.2);
     } else {
       // LYRA — Elven Starlight Arcane Archer
       let localBowAngle = Math.sin(t * 2.4) * 0.05;
@@ -2602,12 +2818,12 @@ export class HeroView {
       .setDepth(depth);
   }
 
-  private drawMoveBeacon(heroId: 'sir_roland' | 'lyra', t: number): void {
+  private drawMoveBeacon(heroId: HeroId, t: number): void {
     this.beaconGraphics.clear();
     if (!this.beaconTarget) return;
 
     const { x, y } = this.beaconTarget;
-    const color = heroId === 'lyra' ? 0x38bdf8 : 0xfbbf24;
+    const color = getHeroAccentColor(heroId);
     const pulse = 0.5 + 0.5 * Math.sin(t * 8);
     const r = 16 + pulse * 5;
 
@@ -2757,6 +2973,22 @@ export class ProjectileViewManager {
             additive: true,
           });
         }
+      } else if (proj.kind === 'fireball') {
+        scale = 0.62;
+        if (Math.random() < 0.6) {
+          this.vfx.spawnBurst(proj.x, drawY, {
+            count: 2,
+            color: Math.random() < 0.5 ? 0xf97316 : 0xfef08a,
+            texture: 'vfx.spark',
+            speedMin: 10,
+            speedMax: 36,
+            scaleStart: 0.34,
+            scaleEnd: 0.04,
+            duration: 0.22,
+            gravity: -18,
+            additive: true,
+          });
+        }
       } else if (proj.kind === 'magic_bolt' || proj.kind === 'frost_bolt') {
         scale = 0.48;
         if (Math.random() < 0.35) {
@@ -2819,6 +3051,20 @@ export class ProjectileViewManager {
         } else if (vis.kind === 'meteor') {
           this.vfx.spawnExplosion(vis.sprite.x, vis.sprite.y, 108);
           this.scene.cameras.main.shake(190, 0.0065);
+        } else if (vis.kind === 'fireball') {
+          this.vfx.spawnRing(vis.sprite.x, vis.sprite.y, 0xf97316, 46, 0.3, 0.9);
+          this.vfx.spawnBurst(vis.sprite.x, vis.sprite.y, {
+            count: 10,
+            color: 0xf97316,
+            texture: 'vfx.spark',
+            speedMin: 45,
+            speedMax: 135,
+            scaleStart: 0.44,
+            scaleEnd: 0.06,
+            duration: 0.32,
+            gravity: -15,
+            additive: true,
+          });
         } else if (vis.kind === 'frost_bolt') {
           this.vfx.spawnGroundDecal(vis.sprite.x, vis.sprite.y, 'frost', 44);
         }
@@ -2896,6 +3142,12 @@ export class ProjectileViewManager {
         maxA = 0.85;
         additive = true;
         break;
+      case 'fireball':
+        color = 0xf97316;
+        maxW = 7.2;
+        maxA = 0.84;
+        additive = true;
+        break;
       default:
         break;
     }
@@ -2908,10 +3160,230 @@ export class ProjectileViewManager {
       const frac = (i + 1) / pts.length;
       g.lineStyle(Math.max(1, maxW * frac), color, maxA * frac);
       g.lineBetween(a.x, a.y, b.x, b.y);
-      if (vis.kind === 'meteor') {
-        g.lineStyle(Math.max(1, 4.5 * frac), 0xfef08a, 0.9 * frac);
+      if (vis.kind === 'meteor' || vis.kind === 'fireball') {
+        g.lineStyle(Math.max(1, (vis.kind === 'meteor' ? 4.5 : 2.8) * frac), 0xfef08a, 0.9 * frac);
         g.lineBetween(a.x, a.y, b.x, b.y);
       }
+    }
+  }
+}
+
+// ============================================================================
+// INTERACTIVE MAP LANDMARK VIEW
+// ============================================================================
+
+export class LandmarkView {
+  private readonly scene: Phaser.Scene;
+  private readonly shadow: Phaser.GameObjects.Image;
+  private readonly readyRing: Phaser.GameObjects.Image;
+  private readonly auraGlow: Phaser.GameObjects.Image;
+  private readonly sprite: Phaser.GameObjects.Image;
+  private readonly nameText: Phaser.GameObjects.Text;
+  private readonly badgeBg: Phaser.GameObjects.Rectangle;
+  private readonly badgeText: Phaser.GameObjects.Text;
+  private currentId: string | null = null;
+  private lastLandmark: LandmarkSnapshot | null = null;
+
+  constructor(scene: Phaser.Scene) {
+    this.scene = scene;
+
+    this.shadow = scene.add
+      .image(0, 0, 'vfx.shadow')
+      .setScale(1.1, 0.9)
+      .setAlpha(0.5)
+      .setDepth(DEPTH_SHADOWS)
+      .setVisible(false);
+
+    this.readyRing = scene.add
+      .image(0, 0, 'vfx.ring')
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(0xfbbf24)
+      .setScale(1.35, 0.8)
+      .setDepth(DEPTH_SHADOWS + 1.2)
+      .setVisible(false);
+
+    this.auraGlow = scene.add
+      .image(0, 0, 'vfx.soft_glow')
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(0xfbbf24)
+      .setScale(1.2)
+      .setDepth(DEPTH_SHADOWS + 1.5)
+      .setVisible(false);
+
+    this.sprite = scene.add
+      .image(0, 0, 'tower.slot')
+      .setOrigin(0.5, 0.78)
+      .setVisible(false);
+
+    this.nameText = scene.add
+      .text(0, 0, '', {
+        fontFamily: "'Be Vietnam Pro', 'Inter', Arial, sans-serif",
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fef3c7',
+        stroke: '#0f172a',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH_HP_BARS + 3)
+      .setVisible(false);
+
+    this.badgeBg = scene.add
+      .rectangle(0, 0, 68, 18, 0x0f172a, 0.88)
+      .setStrokeStyle(1.4, 0xfbbf24, 0.9)
+      .setDepth(DEPTH_HP_BARS + 2)
+      .setVisible(false);
+
+    this.badgeText = scene.add
+      .text(0, 0, '', {
+        fontFamily: "'Be Vietnam Pro', 'Inter', Arial, sans-serif",
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH_HP_BARS + 3)
+      .setVisible(false);
+  }
+
+  public refreshLanguage(): void {
+    if (this.lastLandmark) {
+      this.updateLabels(this.lastLandmark);
+    }
+  }
+
+  public sync(landmark: LandmarkSnapshot | null, elapsedTime: number): void {
+    this.lastLandmark = landmark;
+    if (!landmark) {
+      this.setVisible(false);
+      return;
+    }
+
+    const { texKey, accent } = this.resolveLandmarkStyle(landmark.kind);
+    if (this.currentId !== landmark.id) {
+      this.currentId = landmark.id;
+      this.sprite.setTexture(texKey);
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 4.5);
+    const depth = yDepth(DEPTH_TOWERS_BASE, landmark.y);
+    const tex = this.scene.textures.get(texKey);
+    const srcW = tex?.getSourceImage()?.width ?? 160;
+    const baseScale = 96 / Math.max(64, srcW);
+
+    const isActive = landmark.activeRemaining > 0;
+    const isReady = landmark.ready;
+
+    this.shadow
+      .setVisible(true)
+      .setPosition(landmark.x, landmark.y + 18);
+
+    this.readyRing
+      .setVisible(isReady || isActive)
+      .setPosition(landmark.x, landmark.y + 12)
+      .setTint(isActive ? accent : 0xfbbf24)
+      .setScale(
+        (isActive ? 1.55 : 1.32) + pulse * 0.14,
+        (isActive ? 0.92 : 0.78) + pulse * 0.08,
+      )
+      .setAlpha(isActive ? 0.8 + pulse * 0.2 : 0.45 + pulse * 0.35);
+
+    this.auraGlow
+      .setVisible(true)
+      .setPosition(landmark.x, landmark.y - 6)
+      .setTint(accent)
+      .setScale(isActive ? 1.5 + pulse * 0.25 : 1.0 + pulse * 0.12)
+      .setAlpha(isActive ? 0.65 + pulse * 0.25 : isReady ? 0.28 + pulse * 0.16 : 0.1);
+
+    const activeScalePulse = isActive ? 1 + Math.sin(elapsedTime * 10) * 0.04 : 1;
+    this.sprite
+      .setVisible(true)
+      .setPosition(landmark.x, landmark.y + 16)
+      .setScale(baseScale * activeScalePulse)
+      .setTint(isReady || isActive ? 0xffffff : 0x94a3b8)
+      .setDepth(depth);
+
+    this.updateLabels(landmark, accent);
+  }
+
+  public destroy(): void {
+    this.shadow.destroy();
+    this.readyRing.destroy();
+    this.auraGlow.destroy();
+    this.sprite.destroy();
+    this.nameText.destroy();
+    this.badgeBg.destroy();
+    this.badgeText.destroy();
+  }
+
+  private updateLabels(landmark: LandmarkSnapshot, accentOverride?: number): void {
+    const accent = accentOverride ?? this.resolveLandmarkStyle(landmark.kind).accent;
+    const isActive = landmark.activeRemaining > 0;
+    const isReady = landmark.ready;
+
+    const localizedName = getLandmarkText(landmark.kind).name;
+    this.nameText
+      .setVisible(true)
+      .setPosition(landmark.x, landmark.y - 54)
+      .setText(localizedName);
+
+    let label =
+      landmark.cost > 0
+        ? tStatic('common.goldValue', { gold: landmark.cost })
+        : tStatic('common.free');
+    let borderColor = 0xfbbf24;
+    let textColor = '#fef08a';
+    if (isActive) {
+      label = tStatic('common.secondsShort', { sec: Math.ceil(landmark.activeRemaining) });
+      borderColor = accent;
+      textColor = '#6ee7b7';
+    } else if (!isReady) {
+      label = tStatic('common.secondsShort', { sec: Math.ceil(landmark.cooldownRemaining) });
+      borderColor = 0x64748b;
+      textColor = '#cbd5e1';
+    }
+
+    const pillW = Math.max(58, label.length * 7.5 + 16);
+    this.badgeBg
+      .setVisible(true)
+      .setSize(pillW, 18)
+      .setPosition(landmark.x, landmark.y + 28)
+      .setStrokeStyle(1.4, borderColor, 0.92);
+    this.badgeText
+      .setVisible(true)
+      .setPosition(landmark.x, landmark.y + 28)
+      .setText(label)
+      .setColor(textColor);
+  }
+
+  private setVisible(v: boolean): void {
+    this.shadow.setVisible(v);
+    this.readyRing.setVisible(v);
+    this.auraGlow.setVisible(v);
+    this.sprite.setVisible(v);
+    this.nameText.setVisible(v);
+    this.badgeBg.setVisible(v);
+    this.badgeText.setVisible(v);
+  }
+
+  private resolveLandmarkStyle(kind: LandmarkSnapshot['kind']): {
+    texKey: string;
+    accent: number;
+  } {
+    const pick = (preferred: string): string =>
+      this.scene.textures.exists(preferred) ? preferred : 'tower.slot';
+
+    switch (kind) {
+      case 'scout_windmill':
+        return { texKey: pick('landmark.scout_windmill'), accent: 0xfbbf24 };
+      case 'royal_ballista':
+        return { texKey: pick('landmark.royal_ballista'), accent: 0xfde047 };
+      case 'bog_snare':
+        return { texKey: pick('landmark.rune_shrine'), accent: 0x10b981 };
+      case 'avalanche':
+        return { texKey: pick('landmark.rune_shrine'), accent: 0x38bdf8 };
+      case 'magma_geyser':
+        return { texKey: pick('landmark.rune_shrine'), accent: 0xf97316 };
     }
   }
 }

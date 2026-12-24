@@ -295,6 +295,7 @@ export function ensureFallbackTextures(scene: Phaser.Scene): void {
     'proj.cannonball',
     'proj.lightning',
     'proj.meteor',
+    'proj.fireball',
   ];
   for (const pk of projKeys) {
     if (!scene.textures.exists(pk)) {
@@ -457,8 +458,18 @@ function generateEnemyFallback(scene: Phaser.Scene, enemyId: EnemyId, key: strin
 
 function generateHeroFallback(scene: Phaser.Scene, heroId: HeroId, key: string): void {
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  const body = heroId === 'sir_roland' ? 0x1d4ed8 : 0x059669;
-  const cape = heroId === 'sir_roland' ? 0xdc2626 : 0x7c3aed;
+  const body =
+    heroId === 'sir_roland'
+      ? 0x1d4ed8
+      : heroId === 'ignis'
+        ? 0xdc2626
+        : 0x059669;
+  const cape =
+    heroId === 'sir_roland'
+      ? 0xdc2626
+      : heroId === 'ignis'
+        ? 0xf97316
+        : 0x7c3aed;
 
   g.fillStyle(cape, 1);
   g.fillTriangle(48, 22, 22, 76, 74, 76);

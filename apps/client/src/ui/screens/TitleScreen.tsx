@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import {
+  Award,
+  BookOpen,
   Crown,
+  Globe,
   Infinity as InfinityIcon,
   Settings,
-  Shield,
   Sparkles,
   Swords,
   Trophy,
   User,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { useAuthStore, useProfileStore } from '../../state';
 import { haptics } from '../../platform';
 import { SyncBadge } from '../components';
@@ -17,6 +20,8 @@ interface TitleScreenProps {
   onPlayCampaign: () => void;
   onPlayEndless: () => void;
   onOpenTechTree: () => void;
+  onOpenCodex: () => void;
+  onOpenAchievements: () => void;
   onOpenLeaderboard: () => void;
   onOpenSettings: () => void;
   onOpenAccount: () => void;
@@ -47,6 +52,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onPlayCampaign,
   onPlayEndless,
   onOpenTechTree,
+  onOpenCodex,
+  onOpenAchievements,
   onOpenLeaderboard,
   onOpenSettings,
   onOpenAccount,
@@ -55,6 +62,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const save = useProfileStore((s) => s.save);
   const availableStars = useProfileStore((s) => s.getAvailableStars());
   const user = useAuthStore((s) => s.user);
+  const { lang, setLanguage, t, isVi } = useI18n();
   const displayName = user?.username ?? save.profile.username;
 
   return (
@@ -77,7 +85,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         />
       )}
 
-      {/* Balanced Edge Vignette letting the Sunset Bastion & Crystal Towers shine */}
+      {/* Balanced Edge Vignette */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -113,7 +121,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         ))}
       </div>
 
-      {/* Top Account / Sync Bar */}
+      {/* Top Account / Language / Sync Bar */}
       <header className="relative z-10 flex items-center justify-between gap-2 px-4 pt-3 safe-top safe-left safe-right">
         <button
           type="button"
@@ -130,8 +138,28 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </span>
         </button>
 
-        <div className="flex items-center gap-2">
-          <SyncBadge onClick={onOpenSettings} />
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="hidden sm:block">
+            <SyncBadge onClick={onOpenSettings} />
+          </div>
+
+          {/* 1-Tap EN | VI Language Toggle Pill */}
+          <button
+            type="button"
+            onClick={() => {
+              haptics.impactLight();
+              setLanguage(lang === 'en' ? 'vi' : 'en');
+            }}
+            className="kb-hud-pill flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold text-amber-100 transition hover:border-amber-300"
+            title="Switch Language / Đổi Ngôn Ngữ (EN / VI)"
+            aria-label="Toggle language EN or VI"
+          >
+            <Globe className="h-4 w-4 text-amber-400 shrink-0" />
+            <span className={lang === 'en' ? 'text-amber-300' : 'text-stone-400'}>EN</span>
+            <span className="text-stone-500">|</span>
+            <span className={lang === 'vi' ? 'text-amber-300' : 'text-stone-400'}>VI</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -139,7 +167,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               onOpenSettings();
             }}
             className="kb-hud-pill flex h-11 w-11 items-center justify-center rounded-xl text-amber-200 transition hover:border-amber-300"
-            aria-label="Open Settings"
+            aria-label={t('title.settings')}
           >
             <Settings className="h-5 w-5" />
           </button>
@@ -159,12 +187,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </span>{' '}
             <span className="text-amber-400">TD</span>
           </h1>
-          <p className="mt-1 hidden sm:block text-xs font-semibold uppercase tracking-[0.26em] text-amber-200/80">
-            Hold the Realm · Command Heroes · Master Four Towers
+          <p className="mt-1 hidden sm:block text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/85">
+            {t('title.subtitle')}
           </p>
         </div>
 
-        {/* Action Buttons — Responsive Grid so Android 844x390 never clips */}
+        {/* Action Buttons */}
         <div className="w-full max-w-lg space-y-2.5 sm:space-y-3">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
@@ -176,7 +204,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               className="kb-btn-gold flex min-h-[50px] items-center justify-center gap-2.5 rounded-2xl px-6 py-3 font-display text-sm font-black uppercase tracking-wider sm:text-base"
             >
               <Swords className="h-5 w-5" />
-              Play Campaign
+              {t('title.playCampaign')}
             </button>
 
             <button
@@ -188,21 +216,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               className="kb-btn-crimson flex min-h-[50px] items-center justify-center gap-2.5 rounded-2xl px-6 py-3 font-display text-sm font-black uppercase tracking-wider sm:text-base"
             >
               <InfinityIcon className="h-5 w-5" />
-              Endless Siege
+              {t('title.endlessSiege')}
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             <button
               type="button"
               onClick={() => {
                 haptics.impactLight();
                 onOpenTechTree();
               }}
-              className="kb-btn-stone relative flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold sm:text-sm"
+              className="kb-btn-stone relative flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold sm:text-sm"
             >
               <Sparkles className="h-4 w-4 text-amber-400 shrink-0" />
-              <span>Tech Tree</span>
+              <span className="truncate">{isVi ? 'Công Nghệ' : t('title.techTree')}</span>
               {availableStars > 0 && (
                 <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border border-amber-200 bg-amber-500 px-1 font-mono text-[10px] font-black text-stone-950 shadow">
                   {availableStars}
@@ -214,24 +242,36 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               type="button"
               onClick={() => {
                 haptics.impactLight();
-                onOpenLeaderboard();
+                onOpenCodex();
               }}
-              className="kb-btn-stone flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold sm:text-sm"
+              className="kb-btn-stone flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold sm:text-sm"
             >
-              <Trophy className="h-4 w-4 text-amber-400 shrink-0" />
-              <span>Ranks</span>
+              <BookOpen className="h-4 w-4 text-sky-300 shrink-0" />
+              <span className="truncate">{t('title.library')}</span>
             </button>
 
             <button
               type="button"
               onClick={() => {
                 haptics.impactLight();
-                onOpenSettings();
+                onOpenAchievements();
               }}
-              className="kb-btn-stone flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold sm:text-sm"
+              className="kb-btn-stone flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold sm:text-sm"
             >
-              <Shield className="h-4 w-4 text-amber-400 shrink-0" />
-              <span>Settings</span>
+              <Award className="h-4 w-4 text-amber-400 shrink-0" />
+              <span className="truncate">{t('title.achievements')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                haptics.impactLight();
+                onOpenLeaderboard();
+              }}
+              className="kb-btn-stone flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold sm:text-sm"
+            >
+              <Trophy className="h-4 w-4 text-amber-400 shrink-0" />
+              <span className="truncate">{t('title.ranks')}</span>
             </button>
           </div>
         </div>
@@ -239,8 +279,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Subtle Footer */}
       <footer className="relative z-10 flex items-center justify-between px-4 pb-2 text-[11px] text-amber-200/55 safe-bottom safe-left safe-right">
-        <span>Offline-First · PC & Android</span>
-        <span>v1.0.0 · Kingdom Bastion</span>
+        <span>{isVi ? 'Chơi Ngoại Tuyến · PC & Android' : 'Offline-First · PC & Android'}</span>
+        <span>v1.0.0 · {t('title.version')}</span>
       </footer>
     </div>
   );

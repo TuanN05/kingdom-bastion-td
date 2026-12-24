@@ -10,6 +10,7 @@ import type { RenderAllyKind } from '../contracts.js';
 import type { SimAlly, SimContext, SimEnemy, SimTower } from '../entities/types.js';
 import { clamp, closestPointOnPaths, distance, distanceSq } from '../math.js';
 import { applyDamageToEnemy, releaseEnemyEngagement } from './EconomySystem.js';
+import { evaluateHolyRallyForAlly } from './SynergySystem.js';
 
 const SOLDIER_MOVE_SPEED = 115;
 const SOLDIER_AGGRO_RADIUS = 85;
@@ -91,6 +92,8 @@ function createGarrisonSoldier(
     slotOffsetY: offset.y,
     towerInstanceId: tower.instanceId,
     selfHealTimer: 4.5,
+    holyRallyBuffed: false,
+    holyRallyEmitCooldown: 0,
     outOfCombatTimer: 0,
     dead: false,
   };
@@ -252,12 +255,16 @@ export function updateBarracksSystem(ctx: SimContext, dt: number): void {
       }
     }
 
-    // Paladin Keep (barracks_4a): periodic self-healing Holy Light even in combat!
+    // Evaluate HOLY RALLY synergy aura for Paladins near Sir Roland or Mage towers
+    const holyRallyActive = evaluateHolyRallyForAlly(ctx, ally, dt);
+
+    // Paladin Keep (barracks_4a): periodic self-healing Holy Light even in combat! (2x with Holy Rally)
     if (ally.kind === 'paladin' && ally.hp < ally.maxHp) {
       ally.selfHealTimer -= dt;
       if (ally.selfHealTimer <= 0) {
         ally.selfHealTimer = 4.5;
-        ally.hp = Math.min(ally.maxHp, ally.hp + 32);
+        const healAmount = holyRallyActive ? 64 : 32;
+        ally.hp = Math.min(ally.maxHp, ally.hp + healAmount);
       }
     }
 
@@ -338,10 +345,13 @@ export function updateBarracksSystem(ctx: SimContext, dt: number): void {
             // Assassin dodge check
             const dodged = ally.dodgeChance > 0 && ctx.rng() < ally.dodgeChance;
             if (!dodged) {
+              const effectiveArmor = ally.holyRallyBuffed
+                ? Math.min(0.85, ally.armor + 0.25)
+                : ally.armor;
               const incoming = calculateDamage({
                 baseDamage: target.meleeDamage,
                 damageType: 'physical',
-                targetArmor: ally.armor,
+                targetArmor: effectiveArmor,
                 targetMagicResist: 0,
               });
               ally.hp = Math.max(0, ally.hp - incoming.finalDamage);
@@ -380,7 +390,8 @@ export function updateBarracksSystem(ctx: SimContext, dt: number): void {
 
       ally.outOfCombatTimer += dt;
       if (ally.outOfCombatTimer >= 2.5 && ally.hp < ally.maxHp) {
-        const regenRate = ally.kind === 'paladin' ? 24 : 12;
+        const baseRegen = ally.kind === 'paladin' ? 24 : 12;
+        const regenRate = ally.holyRallyBuffed ? baseRegen * 2 : baseRegen;
         ally.hp = Math.min(ally.maxHp, ally.hp + regenRate * dt);
       }
     }

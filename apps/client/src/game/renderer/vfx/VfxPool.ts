@@ -1,6 +1,13 @@
 import Phaser from 'phaser';
-import type { DamageType, HeroId, Vec2 } from '@kingdom-bastion/shared';
+import type {
+  DamageType,
+  ElementalSynergyId,
+  HeroId,
+  MapLandmarkKind,
+  Vec2,
+} from '@kingdom-bastion/shared';
 import type { RenderGroundZone } from '../../engine';
+import { getCurrentLanguage, tStatic } from '../../../i18n';
 import { sheetTextureKey, unitAnimKey } from '../types';
 
 interface FloatingTextItem {
@@ -150,6 +157,20 @@ interface StarfallLanceItem {
   targetY: number;
 }
 
+interface PhoenixFlightItem {
+  sprite: Phaser.GameObjects.Image;
+  active: boolean;
+  age: number;
+  duration: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  radius: number;
+  trailTimer: number;
+  detonated: boolean;
+}
+
 const DEPTH_GROUND_DECALS = 10;
 const DEPTH_GROUND_ZONES = 12;
 const DEPTH_RINGS = 18;
@@ -187,6 +208,7 @@ export class VfxPool {
   private readonly cleavePool: CleaveSmearItem[] = [];
   private readonly afterimagePool: AfterimageItem[] = [];
   private readonly starfallPool: StarfallLanceItem[] = [];
+  private readonly phoenixPool: PhoenixFlightItem[] = [];
   private readonly activeBolts: LightningBoltItem[] = [];
   private readonly activeSlashes: SlashArcItem[] = [];
 
@@ -211,7 +233,7 @@ export class VfxPool {
     for (let i = 0; i < 64; i++) {
       const text = scene.add
         .text(0, 0, '', {
-          fontFamily: 'system-ui, -apple-system, sans-serif',
+          fontFamily: "'Be Vietnam Pro', 'Inter', Arial, sans-serif",
           fontSize: '15px',
           fontStyle: 'bold',
           color: '#ffffff',
@@ -445,6 +467,29 @@ export class VfxPool {
         targetY: 0,
       });
     }
+
+    // Pre-allocate soaring Fire Phoenix sprites for Ignis Phoenix Nova (4 items)
+    const phoenixTex = scene.textures.exists('vfx.phoenix') ? 'vfx.phoenix' : 'proj.meteor';
+    for (let i = 0; i < 4; i++) {
+      const sprite = scene.add
+        .image(0, 0, phoenixTex)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(DEPTH_METEORS + 1)
+        .setVisible(false);
+      this.phoenixPool.push({
+        sprite,
+        active: false,
+        age: 0,
+        duration: 0.44,
+        startX: 0,
+        startY: 0,
+        targetX: 0,
+        targetY: 0,
+        radius: 135,
+        trailTimer: 0,
+        detonated: false,
+      });
+    }
   }
 
   public spawnDamageNumber(
@@ -480,7 +525,7 @@ export class VfxPool {
     this.spawnFloatingText(
       x,
       y - 16,
-      `+${gold}g`,
+      `+${tStatic('common.goldValue', { gold })}`,
       '#fbbf24',
       1.02,
       false,
@@ -523,7 +568,7 @@ export class VfxPool {
     options: {
       count: number;
       color: number;
-      texture?: 'vfx.spark' | 'vfx.circle' | 'vfx.smoke' | 'vfx.soft_glow';
+      texture?: 'vfx.spark' | 'vfx.circle' | 'vfx.smoke' | 'vfx.soft_glow' | 'vfx.crystal';
       speedMin?: number;
       speedMax?: number;
       scaleStart?: number;
@@ -812,7 +857,15 @@ export class VfxPool {
     this.spawnRing(x, y, 0xfef9c3, radius * 0.72, 0.4, 0.95);
     this.spawnRing(x, y, 0xf59e0b, radius * 0.42, 0.3, 0.9);
 
-    this.spawnFloatingText(x, y - 58, 'BASTION SLAM!', '#fde047', 1.35, true, 1.15);
+    this.spawnFloatingText(
+      x,
+      y - 58,
+      tStatic('vfx.heroUlt.sir_roland'),
+      '#fde047',
+      1.35,
+      true,
+      1.15,
+    );
 
     // 4 rising skyward golden light pillars around impact perimeter
     for (let i = 0; i < 4; i++) {
@@ -897,7 +950,15 @@ export class VfxPool {
 
     this.spawnRing(targetX, targetY, 0x38bdf8, radius, 0.55, 0.92);
     this.spawnRing(targetX, targetY, 0xc084fc, radius * 0.66, 0.42, 0.88);
-    this.spawnFloatingText(targetX, targetY - 52, 'STARFALL VOLLEY!', '#7dd3fc', 1.32, true, 1.15);
+    this.spawnFloatingText(
+      targetX,
+      targetY - 52,
+      tStatic('vfx.heroUlt.lyra'),
+      '#7dd3fc',
+      1.32,
+      true,
+      1.15,
+    );
 
     // 6 staggered celestial starlight lances plummeting onto targetPos
     for (let i = 0; i < 6; i++) {
@@ -953,10 +1014,12 @@ export class VfxPool {
 
     this.spawnRing(x, y + 6, color, 72, 0.56, 0.98);
     this.spawnRing(x, y + 6, 0xffffff, 48, 0.4, 0.92);
+    const levelLabel =
+      getCurrentLanguage() === 'vi' ? `LÊN CẤP! Cấp ${level}` : `LEVEL UP! Lv${level}`;
     this.spawnFloatingText(
       x,
       y - 62,
-      `LEVEL UP! Lv${level}`,
+      levelLabel,
       color === 0x38bdf8 ? '#7dd3fc' : '#fde047',
       1.3,
       true,
@@ -980,8 +1043,10 @@ export class VfxPool {
    * Radiant skyward resurrection beam when Hero respawns.
    */
   public spawnHeroRespawnBeam(x: number, y: number, heroId: HeroId): void {
-    const primary = heroId === 'sir_roland' ? 0xfbbf24 : 0x38bdf8;
-    const accent = heroId === 'sir_roland' ? 0xfef9c3 : 0x6ee7b7;
+    const primary =
+      heroId === 'sir_roland' ? 0xfbbf24 : heroId === 'ignis' ? 0xf97316 : 0x38bdf8;
+    const accent =
+      heroId === 'sir_roland' ? 0xfef9c3 : heroId === 'ignis' ? 0xfde047 : 0x6ee7b7;
 
     const beam = this.acquirePillar();
     if (beam) {
@@ -1017,6 +1082,315 @@ export class VfxPool {
   }
 
   /**
+   * Ignis Ultimate — blazing Fire Phoenix (`vfx.phoenix` ADD blend) streaking from Ignis
+   * across `target` and detonating into a molten crimson-gold Phoenix Nova shockwave!
+   */
+  public spawnHeroPhoenixNova(from: Vec2, target: Vec2, radius: number): void {
+    const item = this.acquirePhoenix();
+    const hasPhoenixTex = this.scene.textures.exists('vfx.phoenix');
+    const dx = target.x - from.x;
+    const dy = target.y - from.y;
+    const dist = Math.hypot(dx, dy);
+
+    // Ensure a dramatic minimum swoop distance even if cast close to Ignis
+    const startX = dist < 60 ? target.x - 140 : from.x;
+    const startY = dist < 60 ? target.y - 75 : from.y - 26;
+    const angle = Math.atan2(target.y - startY, target.x - startX);
+
+    if (item) {
+      item.active = true;
+      item.age = 0;
+      item.duration = 0.42;
+      item.startX = startX;
+      item.startY = startY;
+      item.targetX = target.x;
+      item.targetY = target.y;
+      item.radius = Math.max(95, radius);
+      item.trailTimer = 0;
+      item.detonated = false;
+
+      const tex = hasPhoenixTex ? 'vfx.phoenix' : 'proj.meteor';
+      const baseScale = hasPhoenixTex ? 0.72 : 1.35;
+      item.sprite
+        .setTexture(tex)
+        .setPosition(startX, startY)
+        .setRotation(angle)
+        .setScale(baseScale)
+        .setTint(0xffffff)
+        .setAlpha(0.98)
+        .setVisible(true);
+    }
+
+    this.spawnRing(target.x, target.y, 0xf97316, radius, 0.55, 0.85);
+    this.spawnFloatingText(
+      target.x,
+      target.y - 58,
+      tStatic('vfx.heroUlt.ignis'),
+      '#fdba74',
+      1.38,
+      true,
+      1.2,
+    );
+  }
+
+  /**
+   * Elemental Tower Synergy visual burst + floating combo callout.
+   */
+  public spawnSynergyVfx(synergy: ElementalSynergyId, x: number, y: number): void {
+    switch (synergy) {
+      case 'shatter':
+        this.spawnGroundDecal(x, y, 'frost', 62);
+        this.spawnRing(x, y, 0x38bdf8, 82, 0.42, 0.96);
+        this.spawnRing(x, y, 0xe0f2fe, 52, 0.28, 0.92);
+        this.spawnBurst(x, y - 6, {
+          count: 14,
+          color: 0x7dd3fc,
+          texture: 'vfx.crystal',
+          speedMin: 75,
+          speedMax: 195,
+          scaleStart: 0.42,
+          scaleEnd: 0.06,
+          duration: 0.42,
+          gravity: 95,
+          additive: true,
+        });
+        this.spawnFloatingText(x, y - 40, tStatic('vfx.synergy.shatter'), '#7dd3fc', 1.24, true, 0.95);
+        this.scene.cameras.main.shake(90, 0.003);
+        break;
+      case 'superconduct':
+        this.spawnRing(x, y, 0x2dd4bf, 78, 0.42, 0.95);
+        this.spawnRing(x, y, 0x4ade80, 48, 0.3, 0.9);
+        for (let i = 0; i < 4; i++) {
+          const a = (Math.PI * 2 * i) / 4 + Math.random() * 0.5;
+          this.spawnChainLightning(
+            [
+              { x, y },
+              { x: x + Math.cos(a) * 46, y: y + Math.sin(a) * 34 },
+            ],
+            0x2dd4bf,
+            3.2,
+            0.22,
+          );
+        }
+        this.spawnFloatingText(x, y - 40, tStatic('vfx.synergy.superconduct'), '#5eead4', 1.18, true, 0.95);
+        break;
+      case 'inferno':
+        this.spawnGroundDecal(x, y, 'crater', 64);
+        this.spawnRing(x, y, 0xef4444, 84, 0.46, 0.96);
+        this.spawnRing(x, y, 0xfbbf24, 54, 0.32, 0.92);
+        this.spawnBurst(x, y - 4, {
+          count: 16,
+          color: 0xf97316,
+          texture: 'vfx.spark',
+          speedMin: 65,
+          speedMax: 180,
+          scaleStart: 0.56,
+          scaleEnd: 0.06,
+          duration: 0.45,
+          gravity: -40,
+          additive: true,
+        });
+        this.spawnFloatingText(x, y - 42, tStatic('vfx.synergy.inferno'), '#fb923c', 1.26, true, 0.95);
+        this.scene.cameras.main.shake(105, 0.0035);
+        break;
+      case 'holy_rally':
+        this.spawnRing(x, y, 0xfde047, 56, 0.48, 0.82);
+        this.spawnBurst(x, y, {
+          count: 8,
+          color: 0xfef08a,
+          texture: 'vfx.spark',
+          speedMin: 20,
+          speedMax: 65,
+          scaleStart: 0.36,
+          scaleEnd: 0.04,
+          duration: 0.5,
+          gravity: -55,
+          additive: true,
+        });
+        this.spawnFloatingText(x, y - 34, tStatic('vfx.synergy.holy_rally'), '#fef08a', 1.02, false, 0.9);
+        break;
+    }
+  }
+
+  /**
+   * Kill-streak celebration burst + bold bonus gold banner + swooping coins.
+   */
+  public spawnKillStreakVfx(
+    count: number,
+    _label: string,
+    bonusGold: number,
+    x: number,
+    y: number,
+  ): void {
+    this.spawnRing(x, y, 0xfbbf24, 72, 0.52, 0.95);
+    this.spawnBurst(x, y - 10, {
+      count: 16,
+      color: 0xfde047,
+      texture: 'vfx.spark',
+      speedMin: 55,
+      speedMax: 155,
+      scaleStart: 0.52,
+      scaleEnd: 0.06,
+      duration: 0.52,
+      gravity: 40,
+      additive: true,
+    });
+    const banner = tStatic(
+      count >= 25 ? 'vfx.killStreakRampage' : 'vfx.killStreak',
+      { count, gold: bonusGold },
+    );
+    this.spawnFloatingText(x, y - 48, banner, '#fde047', 1.32, true, 1.35);
+    if (bonusGold > 0) {
+      this.spawnFlyingGold(x, y, bonusGold);
+    }
+  }
+
+  /**
+   * Charming Kingdom-Rush style speech/upgrade callout above hero or T4 tower.
+   */
+  public spawnBattleCallout(x: number, y: number, text: string, color = '#fef9c3'): void {
+    this.spawnFloatingText(x, y - 54, `"${text}"`, color, 0.96, false, 1.45);
+  }
+
+  /**
+   * Dramatic visual payoff for all 5 interactive map landmarks.
+   */
+  public spawnLandmarkVfx(
+    kind: MapLandmarkKind,
+    origin: Vec2,
+    target: Vec2,
+    radius: number,
+  ): void {
+    switch (kind) {
+      case 'scout_windmill':
+        this.spawnRing(origin.x, origin.y, 0xfbbf24, radius, 0.72, 0.85);
+        this.spawnRing(origin.x, origin.y, 0xfef08a, radius * 0.65, 0.52, 0.8);
+        this.spawnBurst(origin.x, origin.y - 16, {
+          count: 18,
+          color: 0xfde047,
+          texture: 'vfx.spark',
+          speedMin: 60,
+          speedMax: 165,
+          scaleStart: 0.45,
+          scaleEnd: 0.06,
+          duration: 0.62,
+          gravity: -25,
+          additive: true,
+        });
+        this.spawnFloatingText(origin.x, origin.y - 54, tStatic('vfx.landmark.scout_windmill'), '#fde047', 1.15, true, 1.3);
+        break;
+      case 'bog_snare':
+        this.spawnRing(target.x, target.y, 0x10b981, radius, 0.6, 0.9);
+        this.spawnRing(target.x, target.y, 0x6ee7b7, radius * 0.6, 0.44, 0.85);
+        this.spawnBurst(target.x, target.y, {
+          count: 20,
+          color: 0x34d399,
+          texture: 'vfx.circle',
+          speedMin: 40,
+          speedMax: 135,
+          scaleStart: 0.42,
+          scaleEnd: 0.08,
+          duration: 0.65,
+          gravity: 50,
+          additive: true,
+        });
+        this.spawnFloatingText(target.x, target.y - 44, tStatic('vfx.landmark.bog_snare'), '#6ee7b7', 1.24, true, 1.15);
+        break;
+      case 'avalanche':
+        this.spawnGroundDecal(target.x, target.y, 'frost', radius);
+        this.spawnRing(target.x, target.y, 0x38bdf8, radius, 0.56, 0.95);
+        this.spawnRing(target.x, target.y, 0xe0f2fe, radius * 0.7, 0.42, 0.92);
+        this.spawnBurst(target.x, target.y - 40, {
+          count: 24,
+          color: 0xe0f2fe,
+          texture: 'vfx.smoke',
+          speedMin: 60,
+          speedMax: 195,
+          scaleStart: 0.75,
+          scaleEnd: 1.2,
+          duration: 0.68,
+          gravity: 160,
+          additive: false,
+          angleCenter: Math.PI * 0.5,
+          angleSpread: 1.1,
+        });
+        this.spawnBurst(target.x, target.y - 10, {
+          count: 14,
+          color: 0x7dd3fc,
+          texture: 'vfx.crystal',
+          speedMin: 70,
+          speedMax: 185,
+          scaleStart: 0.45,
+          scaleEnd: 0.06,
+          duration: 0.5,
+          gravity: 120,
+          additive: true,
+        });
+        this.spawnFloatingText(target.x, target.y - 48, tStatic('vfx.landmark.avalanche'), '#bae6fd', 1.32, true, 1.2);
+        this.scene.cameras.main.shake(240, 0.0065);
+        break;
+      case 'magma_geyser':
+        this.spawnGroundDecal(target.x, target.y, 'crater', radius);
+        this.spawnExplosion(target.x, target.y, radius * 0.95);
+        for (let i = 0; i < 3; i++) {
+          const pillar = this.acquirePillar();
+          if (!pillar) break;
+          pillar.active = true;
+          pillar.age = -i * 0.04;
+          pillar.duration = 0.52;
+          pillar.startY = target.y + 8;
+          pillar.vy = -90;
+          pillar.baseScaleX = 0.46;
+          pillar.baseScaleY = 2.4;
+          pillar.sprite
+            .setTint(i === 1 ? 0xfef08a : 0xf97316)
+            .setPosition(target.x + (i - 1) * 24, pillar.startY)
+            .setScale(pillar.baseScaleX, pillar.baseScaleY)
+            .setAlpha(0)
+            .setVisible(true);
+        }
+        this.spawnFloatingText(target.x, target.y - 50, tStatic('vfx.landmark.magma_geyser'), '#fb923c', 1.28, true, 1.15);
+        this.scene.cameras.main.shake(200, 0.0055);
+        break;
+      case 'royal_ballista': {
+        // Giant blazing golden piercing bolt streaking across the central lane
+        const startX = Math.max(40, origin.x - 420);
+        const endX = Math.min(1240, Math.max(target.x, origin.x + 280));
+        const laneY = target.y;
+        this.spawnChainLightning(
+          [
+            { x: endX, y: laneY },
+            { x: (startX + endX) * 0.5, y: laneY },
+            { x: startX, y: laneY },
+          ],
+          0xfbbf24,
+          9,
+          0.34,
+        );
+        for (let i = 0; i < 5; i++) {
+          const sx = Phaser.Math.Linear(endX, startX, i / 4);
+          this.spawnRing(sx, laneY, 0xfef08a, 46, 0.36, 0.92);
+          this.spawnBurst(sx, laneY, {
+            count: 6,
+            color: 0xfbbf24,
+            texture: 'vfx.spark',
+            speedMin: 55,
+            speedMax: 160,
+            scaleStart: 0.48,
+            scaleEnd: 0.06,
+            duration: 0.35,
+            gravity: 0,
+            additive: true,
+          });
+        }
+        this.spawnFloatingText(origin.x, origin.y - 54, tStatic('vfx.landmark.royal_ballista'), '#fde047', 1.32, true, 1.2);
+        this.scene.cameras.main.shake(220, 0.0065);
+        break;
+      }
+    }
+  }
+
+  /**
    * Dramatic hero active skill cinematic (fallback entry point).
    */
   public spawnHeroSkillVfx(
@@ -1028,6 +1402,8 @@ export class VfxPool {
   ): void {
     if (heroId === 'sir_roland') {
       this.spawnHeroBastionSlam(x, y, radius);
+    } else if (heroId === 'ignis') {
+      this.spawnHeroPhoenixNova({ x: x - 110, y: y - 40 }, { x, y }, radius);
     } else {
       this.spawnHeroStarfallVolley(x, y, x, y, radius);
     }
@@ -1042,12 +1418,7 @@ export class VfxPool {
     y: number,
     radius: number,
   ): void {
-    const label =
-      ability === 'war_cry'
-        ? 'WAR CRY!'
-        : ability === 'tower_stun'
-          ? 'TOWER STUN!'
-          : 'DARK SUMMON!';
+    const label = tStatic(`vfx.boss.${ability}`);
     const ringColor = ability === 'tower_stun' ? 0xfacc15 : 0xef4444;
 
     this.spawnRing(x, y, 0xef4444, Math.max(95, radius), 0.58, 0.95);
@@ -1715,6 +2086,71 @@ export class VfxPool {
         .setAlpha(0.75 + 0.25 * ease);
     }
 
+    // Update soaring Fire Phoenixes (Ignis Phoenix Nova)
+    for (const ph of this.phoenixPool) {
+      if (!ph.active) continue;
+      ph.age += dt;
+      const t = ph.age / ph.duration;
+
+      if (t >= 0.78 && !ph.detonated) {
+        ph.detonated = true;
+        this.spawnExplosion(ph.targetX, ph.targetY, ph.radius * 0.95);
+        this.spawnRing(ph.targetX, ph.targetY, 0xef4444, ph.radius * 1.1, 0.58, 0.96);
+        this.spawnRing(ph.targetX, ph.targetY, 0xfef08a, ph.radius * 0.72, 0.42, 0.94);
+        this.spawnBurst(ph.targetX, ph.targetY, {
+          count: 22,
+          color: 0xf97316,
+          texture: 'vfx.spark',
+          speedMin: 75,
+          speedMax: 220,
+          scaleStart: 0.62,
+          scaleEnd: 0.08,
+          duration: 0.54,
+          gravity: -35,
+          additive: true,
+        });
+        this.scene.cameras.main.shake(220, 0.007);
+      }
+
+      if (t >= 1.15) {
+        ph.active = false;
+        ph.sprite.setVisible(false);
+        continue;
+      }
+
+      const ease = Math.min(1.15, t);
+      const px = Phaser.Math.Linear(ph.startX, ph.targetX, ease);
+      const py =
+        Phaser.Math.Linear(ph.startY, ph.targetY, ease) -
+        Math.sin(Math.min(1, t) * Math.PI) * 32;
+      const hasTex = this.scene.textures.exists('vfx.phoenix');
+      const baseScale = hasTex ? 0.74 : 1.35;
+      const flap = 1 + Math.sin(ph.age * 28) * 0.22;
+      const alpha = t > 0.82 ? Math.max(0, 1 - (t - 0.82) / 0.33) : 1;
+
+      ph.sprite
+        .setPosition(px, py)
+        .setScale(baseScale * (0.9 + 0.35 * Math.min(1, t)), baseScale * flap)
+        .setAlpha(alpha);
+
+      ph.trailTimer += dt;
+      if (ph.trailTimer >= 0.024 && t < 0.92) {
+        ph.trailTimer = 0;
+        this.spawnBurst(px, py, {
+          count: 2,
+          color: Math.random() < 0.5 ? 0xf97316 : 0xfef08a,
+          texture: 'vfx.spark',
+          speedMin: 18,
+          speedMax: 58,
+          scaleStart: 0.46,
+          scaleEnd: 0.05,
+          duration: 0.3,
+          gravity: -28,
+          additive: true,
+        });
+      }
+    }
+
     // Update death animation fade-outs
     for (const item of this.deathPool) {
       if (!item.active || !item.animDone) continue;
@@ -1789,6 +2225,7 @@ export class VfxPool {
     for (const item of this.cleavePool) item.sprite.destroy();
     for (const item of this.afterimagePool) item.sprite.destroy();
     for (const item of this.starfallPool) item.sprite.destroy();
+    for (const item of this.phoenixPool) item.sprite.destroy();
     this.textPool.length = 0;
     this.particlePool.length = 0;
     this.ringPool.length = 0;
@@ -1801,6 +2238,7 @@ export class VfxPool {
     this.cleavePool.length = 0;
     this.afterimagePool.length = 0;
     this.starfallPool.length = 0;
+    this.phoenixPool.length = 0;
     this.activeBolts.length = 0;
     this.activeSlashes.length = 0;
   }
@@ -1951,5 +2389,12 @@ export class VfxPool {
       if (!item.active) return item;
     }
     return this.starfallPool[0] ?? null;
+  }
+
+  private acquirePhoenix(): PhoenixFlightItem | null {
+    for (const item of this.phoenixPool) {
+      if (!item.active) return item;
+    }
+    return this.phoenixPool[0] ?? null;
   }
 }

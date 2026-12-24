@@ -15,6 +15,21 @@ export const MAP_01: MapDefinition = {
   startingLives: 20,
   heroSpawn: { x: 1020, y: 360 },
   unlockAfter: null,
+  worldMapPos: { x: 16, y: 64 },
+  ironAllowedTowers: ['archer', 'barracks'],
+  landmark: {
+    id: 'lm_map_01_windmill',
+    kind: 'scout_windmill',
+    name: 'Scout Windmill',
+    description: 'Raises the valley watch banner, boosting nearby tower range by +18% for 18s.',
+    x: 485,
+    y: 245,
+    targetPos: { x: 485, y: 245 },
+    radius: 260,
+    cost: 50,
+    cooldown: 35,
+    duration: 18,
+  },
   paths: [
     {
       id: 'main',

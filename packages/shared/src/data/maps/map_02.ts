@@ -15,6 +15,21 @@ export const MAP_02: MapDefinition = {
   startingLives: 20,
   heroSpawn: { x: 860, y: 360 },
   unlockAfter: 'map_01',
+  worldMapPos: { x: 33, y: 38 },
+  ironAllowedTowers: ['mage', 'barracks'],
+  landmark: {
+    id: 'lm_map_02_bog_snare',
+    kind: 'bog_snare',
+    name: 'Bog Snare Totem',
+    description: 'Floods the central swamp bend with grasping mire, slowing enemies by 60% for 6s.',
+    x: 375,
+    y: 355,
+    targetPos: { x: 560, y: 355 },
+    radius: 125,
+    cost: 0,
+    cooldown: 25,
+    duration: 6,
+  },
   paths: [
     {
       id: 'north',

@@ -15,6 +15,21 @@ export const MAP_03: MapDefinition = {
   startingLives: 20,
   heroSpawn: { x: 980, y: 480 },
   unlockAfter: 'map_02',
+  worldMapPos: { x: 52, y: 66 },
+  ironAllowedTowers: ['archer', 'mage'],
+  landmark: {
+    id: 'lm_map_03_avalanche',
+    kind: 'avalanche',
+    name: 'Frostpeak Avalanche',
+    description: 'Triggers a thundering snowslide that freezes foes for 2.2s, pushes them back 60px, and deals 90 true damage.',
+    x: 470,
+    y: 92,
+    targetPos: { x: 470, y: 160 },
+    radius: 130,
+    cost: 0,
+    cooldown: 30,
+    duration: 3,
+  },
   paths: [
     {
       id: 'switchback',

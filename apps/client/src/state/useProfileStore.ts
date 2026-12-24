@@ -1,21 +1,29 @@
 import { create } from 'zustand';
 import {
   calculateSpentStars,
+  calculateTotalEarnedStars,
   canUnlockTechNode,
   createDefaultSavePayload,
+  isHeroUnlocked,
   MAP_LIST,
   MAPS,
   SAVE_SCHEMA_VERSION,
+  type AchievementId,
   type AudioSettings,
   type BattleEndedEvent,
+  type EnemyId,
+  type GameMode,
   type GameplaySettings,
   type HeroId,
+  type LanguageCode,
   type MapId,
   type RemoteConfigDTO,
   type SavePayload,
   type SubmitRunRequestDTO,
   type TechNodeId,
 } from '@kingdom-bastion/shared';
+import type { BattleAchievementStats } from '../game/engine';
+import { setCurrentLanguage } from '../i18n';
 import {
   createLocalPlayerId,
   getOrCreateDeviceId,
@@ -33,38 +41,111 @@ const INITIAL_FALLBACK_SAVE: SavePayload = createDefaultSavePayload({
   deviceId: 'dev_boot',
 });
 
+function syncDocumentLanguage(language: LanguageCode): void {
+  const normalized: LanguageCode = language === 'vi' ? 'vi' : 'en';
+  setCurrentLanguage(normalized);
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = normalized;
+  }
+}
+
+function normalizeSave(raw: SavePayload): SavePayload {
+  const mapProgress = { ...raw.profile.mapProgress };
+  for (const mapDef of MAP_LIST) {
+    const existing = mapProgress[mapDef.id];
+    mapProgress[mapDef.id] = {
+      mapId: mapDef.id,
+      unlocked: existing?.unlocked ?? mapDef.id === 'map_01',
+      completed: existing?.completed ?? false,
+      bestStars: existing?.bestStars ?? 0,
+      bestScore: existing?.bestScore ?? 0,
+      bestWave: existing?.bestWave ?? 0,
+      bestLivesLeft: existing?.bestLivesLeft ?? 0,
+      playCount: existing?.playCount ?? 0,
+      heroicCleared: existing?.heroicCleared ?? false,
+      ironCleared: existing?.ironCleared ?? false,
+    };
+  }
+
+  const discoveredEnemies = raw.profile.discoveredEnemies ?? [];
+  const unlockedAchievements = raw.profile.unlockedAchievements ?? [];
+  const totalStarsEarned = Math.max(
+    calculateTotalEarnedStars({ mapProgress, unlockedAchievements }),
+    raw.profile.totalStarsEarned ?? 0,
+  );
+
+  const heroProgress = {
+    sir_roland: raw.profile.heroProgress?.sir_roland ?? {
+      heroId: 'sir_roland' as const,
+      unlocked: true,
+      level: 1,
+      xp: 0,
+    },
+    lyra: raw.profile.heroProgress?.lyra ?? {
+      heroId: 'lyra' as const,
+      unlocked: true,
+      level: 1,
+      xp: 0,
+    },
+    ignis: raw.profile.heroProgress?.ignis ?? {
+      heroId: 'ignis' as const,
+      unlocked: isHeroUnlocked('ignis', totalStarsEarned),
+      level: 1,
+      xp: 0,
+    },
+  };
+  heroProgress.ignis.unlocked =
+    heroProgress.ignis.unlocked || isHeroUnlocked('ignis', totalStarsEarned);
+
+  return {
+    ...raw,
+    profile: {
+      ...raw.profile,
+      totalStarsEarned,
+      mapProgress,
+      heroProgress,
+      discoveredEnemies,
+      unlockedAchievements,
+      tutorialCompleted: Boolean(raw.profile.tutorialCompleted),
+      gameplay: {
+        ...raw.profile.gameplay,
+        language: raw.profile.gameplay?.language === 'vi' ? 'vi' : 'en',
+      },
+    },
+  };
+}
+
 interface ProfileStoreState {
   save: SavePayload;
   hydrated: boolean;
   selectedDifficulty: BattleDifficulty;
+  selectedGameMode: GameMode;
   remoteConfig: RemoteConfigDTO | null;
+  achievementToastQueue: AchievementId[];
 
   hydrate: () => Promise<SavePayload>;
   setSaveFromRemote: (remoteSave: SavePayload) => Promise<void>;
   bindUserIdentity: (identity: { playerId: string; username: string; isGuest: boolean }) => Promise<void>;
   selectHero: (heroId: HeroId) => void;
   setDifficulty: (difficulty: BattleDifficulty) => void;
+  setGameMode: (mode: GameMode) => void;
   unlockTechNode: (nodeId: TechNodeId) => boolean;
   resetTechTree: () => void;
   updateAudioSettings: (partial: Partial<AudioSettings>) => void;
   updateGameplaySettings: (partial: Partial<GameplaySettings>) => void;
+  setLanguage: (language: LanguageCode) => void;
+  recordDiscoveredEnemy: (enemyId: EnemyId) => void;
+  completeTutorial: () => void;
+  dismissAchievementToast: () => void;
   recordBattleResult: (
     result: BattleEndedEvent,
     runSummary?: SubmitRunRequestDTO,
-  ) => Promise<void>;
+    achievementStats?: BattleAchievementStats,
+    mode?: GameMode,
+  ) => Promise<AchievementId[]>;
   setRemoteConfig: (config: RemoteConfigDTO | null) => void;
   getAvailableStars: () => number;
   getSpentStars: () => number;
-}
-
-function recalculateTotalStars(save: SavePayload): number {
-  let stars = 0;
-  for (const mapDef of MAP_LIST) {
-    if (!mapDef.isEndless) {
-      stars += save.profile.mapProgress[mapDef.id]?.bestStars ?? 0;
-    }
-  }
-  return stars;
 }
 
 function mutateAndPersist(
@@ -72,7 +153,7 @@ function mutateAndPersist(
   get: () => ProfileStoreState,
   mutator: (current: SavePayload) => SavePayload,
 ): SavePayload {
-  const next = mutator(get().save);
+  const next = normalizeSave(mutator(get().save));
   const stamped: SavePayload = {
     ...next,
     version: Math.max(next.version + 1, SAVE_SCHEMA_VERSION),
@@ -80,7 +161,7 @@ function mutateAndPersist(
   };
   set({ save: stamped });
   void syncManager.saveAndSync(stamped, (merged) => {
-    set({ save: merged });
+    set({ save: normalizeSave(merged) });
   });
   return stamped;
 }
@@ -89,34 +170,40 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
   save: INITIAL_FALLBACK_SAVE,
   hydrated: false,
   selectedDifficulty: 'normal',
+  selectedGameMode: 'campaign',
   remoteConfig: null,
+  achievementToastQueue: [],
 
   hydrate: async () => {
     const deviceId = await getOrCreateDeviceId();
     const existing = await syncManager.loadLocalSave();
     const cachedConfig = await syncManager.loadCachedRemoteConfig();
 
-    const save = existing
-      ? { ...existing, deviceId: existing.deviceId || deviceId }
-      : createDefaultSavePayload({
-          playerId: createLocalPlayerId(),
-          username: `Knight-${deviceId.slice(-4).toUpperCase()}`,
-          isGuest: true,
-          deviceId,
-        });
+    const save = normalizeSave(
+      existing
+        ? { ...existing, deviceId: existing.deviceId || deviceId }
+        : createDefaultSavePayload({
+            playerId: createLocalPlayerId(),
+            username: `Knight-${deviceId.slice(-4).toUpperCase()}`,
+            isGuest: true,
+            deviceId,
+          }),
+    );
 
     if (!existing) {
       await syncManager.persistLocalSave(save);
     }
 
     haptics.setEnabled(save.profile.gameplay.hapticsEnabled);
+    syncDocumentLanguage(save.profile.gameplay.language ?? 'en');
     set({ save, hydrated: true, remoteConfig: cachedConfig });
     return save;
   },
 
   setSaveFromRemote: async (remoteSave) => {
-    const merged = mergeSavePayloads(get().save, remoteSave);
+    const merged = normalizeSave(mergeSavePayloads(get().save, remoteSave));
     haptics.setEnabled(merged.profile.gameplay.hapticsEnabled);
+    syncDocumentLanguage(merged.profile.gameplay.language ?? 'en');
     set({ save: merged });
     await syncManager.persistLocalSave(merged);
   },
@@ -138,11 +225,16 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
   },
 
   selectHero: (heroId) => {
+    const current = get().save;
+    if (!isHeroUnlocked(heroId, current.profile.totalStarsEarned)) {
+      haptics.notifyWarning();
+      return;
+    }
     haptics.impactLight();
-    mutateAndPersist(set, get, (current) => ({
-      ...current,
+    mutateAndPersist(set, get, (save) => ({
+      ...save,
       profile: {
-        ...current.profile,
+        ...save.profile,
         selectedHeroId: heroId,
       },
     }));
@@ -151,6 +243,11 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
   setDifficulty: (difficulty) => {
     haptics.impactLight();
     set({ selectedDifficulty: difficulty });
+  },
+
+  setGameMode: (mode) => {
+    haptics.impactLight();
+    set({ selectedGameMode: mode });
   },
 
   unlockTechNode: (nodeId) => {
@@ -205,6 +302,9 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
     if (typeof partial.hapticsEnabled === 'boolean') {
       haptics.setEnabled(partial.hapticsEnabled);
     }
+    if (partial.language) {
+      syncDocumentLanguage(partial.language);
+    }
     mutateAndPersist(set, get, (save) => ({
       ...save,
       profile: {
@@ -217,9 +317,59 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
     }));
   },
 
-  recordBattleResult: async (result, _runSummary) => {
+  setLanguage: (language) => {
+    haptics.impactLight();
+    syncDocumentLanguage(language);
+    mutateAndPersist(set, get, (save) => ({
+      ...save,
+      profile: {
+        ...save.profile,
+        gameplay: {
+          ...save.profile.gameplay,
+          language,
+        },
+      },
+    }));
+  },
+
+  recordDiscoveredEnemy: (enemyId) => {
+    const existing = get().save.profile.discoveredEnemies ?? [];
+    if (existing.includes(enemyId)) return;
+    mutateAndPersist(set, get, (save) => ({
+      ...save,
+      profile: {
+        ...save.profile,
+        discoveredEnemies: Array.from(
+          new Set<EnemyId>([...(save.profile.discoveredEnemies ?? []), enemyId]),
+        ),
+      },
+    }));
+  },
+
+  completeTutorial: () => {
+    if (get().save.profile.tutorialCompleted) return;
+    mutateAndPersist(set, get, (save) => ({
+      ...save,
+      profile: {
+        ...save.profile,
+        tutorialCompleted: true,
+      },
+    }));
+  },
+
+  dismissAchievementToast: () => {
+    set((state) => ({
+      achievementToastQueue: state.achievementToastQueue.slice(1),
+    }));
+  },
+
+  recordBattleResult: async (result, runSummary, achievementStats, explicitMode) => {
+    const newlyUnlocked: AchievementId[] = [];
+    const mode: GameMode = explicitMode ?? runSummary?.mode ?? get().selectedGameMode ?? 'campaign';
+
     mutateAndPersist(set, get, (save) => {
       const mapId: MapId = result.mapId;
+      const mapDef = MAPS[mapId];
       const prevMap = save.profile.mapProgress[mapId] ?? {
         mapId,
         unlocked: true,
@@ -229,6 +379,8 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
         bestWave: 0,
         bestLivesLeft: 0,
         playCount: 0,
+        heroicCleared: false,
+        ironCleared: false,
       };
 
       const nextMapProgress = {
@@ -237,23 +389,28 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
           ...prevMap,
           unlocked: true,
           completed: prevMap.completed || result.victory,
-          bestStars: Math.max(prevMap.bestStars, result.stars) as 0 | 1 | 2 | 3,
+          bestStars:
+            mode === 'campaign'
+              ? (Math.max(prevMap.bestStars, result.stars) as 0 | 1 | 2 | 3)
+              : prevMap.bestStars,
           bestScore: Math.max(prevMap.bestScore, result.score),
           bestWave: Math.max(prevMap.bestWave, result.wavesCleared),
           bestLivesLeft: result.victory
             ? Math.max(prevMap.bestLivesLeft, result.livesRemaining)
             : prevMap.bestLivesLeft,
           playCount: prevMap.playCount + 1,
+          heroicCleared: Boolean(prevMap.heroicCleared || (result.victory && mode === 'heroic')),
+          ironCleared: Boolean(prevMap.ironCleared || (result.victory && mode === 'iron')),
         },
       };
 
       // Unlock any downstream maps whose prerequisite was just completed
       if (result.victory) {
-        for (const mapDef of MAP_LIST) {
-          if (mapDef.unlockAfter === mapId) {
-            const target = nextMapProgress[mapDef.id];
+        for (const candidate of MAP_LIST) {
+          if (candidate.unlockAfter === mapId) {
+            const target = nextMapProgress[candidate.id];
             if (target) {
-              nextMapProgress[mapDef.id] = {
+              nextMapProgress[candidate.id] = {
                 ...target,
                 unlocked: true,
               };
@@ -269,37 +426,116 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
       const newXp = (prevHero?.xp ?? 0) + earnedXp;
       const newLevel = Math.min(10, Math.max(prevHero?.level ?? 1, 1 + Math.floor(newXp / 250)));
 
+      // Merge discovered enemies
+      const discoveredEnemies = Array.from(
+        new Set<EnemyId>([
+          ...(save.profile.discoveredEnemies ?? []),
+          ...(achievementStats?.discoveredEnemies ?? []),
+        ]),
+      );
+
+      // Evaluate all 12 achievements
+      const achievementSet = new Set<AchievementId>(save.profile.unlockedAchievements ?? []);
+      const grantAchievement = (id: AchievementId, condition: boolean) => {
+        if (condition && !achievementSet.has(id)) {
+          achievementSet.add(id);
+          newlyUnlocked.push(id);
+        }
+      };
+
+      const synergyCounts = achievementStats?.synergyCounts;
+      const distinctSynergies = synergyCounts
+        ? Object.values(synergyCounts).filter((count) => count > 0).length
+        : 0;
+
+      grantAchievement('first_victory', result.victory && !mapDef.isEndless);
+      grantAchievement(
+        'flawless_defender',
+        result.victory &&
+          !mapDef.isEndless &&
+          mode === 'campaign' &&
+          result.livesRemaining >= mapDef.startingLives,
+      );
+      grantAchievement('shatter_master', (synergyCounts?.shatter ?? 0) >= 10);
+      grantAchievement('elemental_tactician', distinctSynergies >= 3);
+      grantAchievement(
+        'boss_slayer',
+        Boolean(achievementStats?.bossKilled) || (result.victory && mapId === 'map_05'),
+      );
+      grantAchievement('heroic_champion', result.victory && mode === 'heroic');
+      grantAchievement('iron_will', result.victory && mode === 'iron');
+      grantAchievement('endless_survivor', mapId === 'endless' && result.wavesCleared >= 15);
+      grantAchievement('unstoppable_streak', (achievementStats?.maxKillStreak ?? 0) >= 10);
+      grantAchievement('grand_architect', (achievementStats?.t4TowersBuilt ?? 0) >= 4);
+      grantAchievement(
+        'landmark_strategist',
+        (achievementStats?.landmarkActivations ?? 0) >= 3,
+      );
+
+      // Compute provisional stars to check Ignis unlock (6★) -> pyromancer_awakened
+      const provisionalStars = Math.max(
+        calculateTotalEarnedStars({
+          mapProgress: nextMapProgress,
+          unlockedAchievements: Array.from(achievementSet),
+        }),
+        save.profile.totalStarsEarned,
+      );
+      grantAchievement('pyromancer_awakened', provisionalStars >= 6);
+
+      const finalAchievements = Array.from(achievementSet);
+      const totalStarsEarned = Math.max(
+        calculateTotalEarnedStars({
+          mapProgress: nextMapProgress,
+          unlockedAchievements: finalAchievements,
+        }),
+        save.profile.totalStarsEarned,
+      );
+
+      const updatedHeroProgress = {
+        ...save.profile.heroProgress,
+        [heroId]: {
+          heroId,
+          unlocked: true,
+          level: newLevel,
+          xp: newXp,
+        },
+      };
+      if (updatedHeroProgress.ignis && isHeroUnlocked('ignis', totalStarsEarned)) {
+        updatedHeroProgress.ignis = {
+          ...updatedHeroProgress.ignis,
+          unlocked: true,
+        };
+      }
+
       const updatedSave: SavePayload = {
         ...save,
         profile: {
           ...save.profile,
+          totalStarsEarned,
           totalEnemiesDefeated: save.profile.totalEnemiesDefeated + result.enemiesDefeated,
           totalGamesPlayed: save.profile.totalGamesPlayed + 1,
           mapProgress: nextMapProgress,
-          heroProgress: {
-            ...save.profile.heroProgress,
-            [heroId]: {
-              heroId,
-              unlocked: true,
-              level: newLevel,
-              xp: newXp,
-            },
-          },
+          heroProgress: updatedHeroProgress,
+          discoveredEnemies,
+          unlockedAchievements: finalAchievements,
         },
       };
 
-      updatedSave.profile.totalStarsEarned = Math.max(
-        recalculateTotalStars(updatedSave),
-        save.profile.totalStarsEarned,
-      );
-
-      // Ensure map_01 is always unlocked
       if (MAPS.map_01) {
         updatedSave.profile.mapProgress.map_01.unlocked = true;
       }
 
       return updatedSave;
     });
+
+    if (newlyUnlocked.length > 0) {
+      haptics.notifySuccess();
+      set((state) => ({
+        achievementToastQueue: [...state.achievementToastQueue, ...newlyUnlocked],
+      }));
+    }
+
+    return newlyUnlocked;
   },
 
   setRemoteConfig: (config) => {

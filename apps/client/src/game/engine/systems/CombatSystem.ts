@@ -15,6 +15,7 @@ import { distance, distanceSq } from '../math.js';
 import { applyDamageToEnemy } from './EconomySystem.js';
 import { teleportEnemyBack } from './MovementSystem.js';
 import { applyBurn, applyPoison, applySlow, applyStun } from './StatusEffectSystem.js';
+import { isShatterEligible, triggerPostHitSynergies } from './SynergySystem.js';
 import {
   getEffectiveSplashRadius,
   getEffectiveTowerAttackRate,
@@ -77,7 +78,12 @@ function fireTowerAtTarget(
       chainPoints.push({ x: current.x, y: current.y });
 
       const burnDps = (special.burnDps ?? 0) + ctx.techMods.artilleryBurnDpsAdd;
-      applyDamageToEnemy(ctx, current, {
+      const wasPoisonedBeforeHit = current.poisonRemaining > 0 && current.poisonDps > 0;
+      const wasBurningBeforeHit = current.burnRemaining > 0 && current.burnDps > 0;
+      const burnDpsBeforeHit = current.burnDps;
+      const burnRemainingBeforeHit = current.burnRemaining;
+
+      const dealt = applyDamageToEnemy(ctx, current, {
         sourceId: tower.instanceId,
         sourceTowerId: tower.instanceId,
         baseDamage,
@@ -86,6 +92,20 @@ function fireTowerAtTarget(
         isCrit,
         critMultiplier,
         damageMultiplier: bounceMult,
+      });
+
+      triggerPostHitSynergies({
+        ctx,
+        enemy: current,
+        hitDamage: dealt,
+        sourceId: tower.instanceId,
+        sourceTowerId: tower.instanceId,
+        sourceTowerType: tower.towerId,
+        wasShatter: false,
+        wasPoisonedBeforeHit,
+        wasBurningBeforeHit,
+        burnDpsBeforeHit,
+        burnRemainingBeforeHit,
       });
 
       if (!current.dead && burnDps > 0) {
@@ -202,6 +222,7 @@ function fireTowerAtTarget(
     kind: projectileKindFromKey(def.projectileKey),
     sourceId: tower.instanceId,
     sourceTowerId: tower.instanceId,
+    sourceTowerType: tower.towerId,
     // Artillery targets ground position at time of firing; homing towers track target enemy
     targetEnemyId: def.baseType === 'artillery' ? undefined : target.instanceId,
     x: tower.x,
@@ -297,7 +318,13 @@ function resolveProjectileImpact(ctx: SimContext, proj: SimProjectile): void {
       const splashMult = calculateSplashMultiplier(effectiveDist, proj.splashRadius);
       if (splashMult <= 0) continue;
 
-      applyDamageToEnemy(ctx, enemy, {
+      const wasShatter = isShatterEligible(enemy, proj.sourceTowerType);
+      const wasPoisonedBeforeHit = enemy.poisonRemaining > 0 && enemy.poisonDps > 0;
+      const wasBurningBeforeHit = enemy.burnRemaining > 0 && enemy.burnDps > 0;
+      const burnDpsBeforeHit = enemy.burnDps;
+      const burnRemainingBeforeHit = enemy.burnRemaining;
+
+      const dealt = applyDamageToEnemy(ctx, enemy, {
         sourceId: proj.sourceId,
         sourceTowerId: proj.sourceTowerId,
         baseDamage: proj.damage,
@@ -305,7 +332,23 @@ function resolveProjectileImpact(ctx: SimContext, proj: SimProjectile): void {
         armorPierce: proj.armorPierce,
         isCrit: proj.isCrit,
         critMultiplier: proj.critMultiplier,
-        damageMultiplier: splashMult,
+        damageMultiplier: wasShatter ? splashMult * 1.45 : splashMult,
+        isHeroBasicAttack: Boolean(proj.sourceHeroId),
+      });
+
+      triggerPostHitSynergies({
+        ctx,
+        enemy,
+        hitDamage: dealt,
+        sourceId: proj.sourceId,
+        sourceTowerId: proj.sourceTowerId,
+        sourceTowerType: proj.sourceTowerType,
+        sourceHeroId: proj.sourceHeroId,
+        wasShatter,
+        wasPoisonedBeforeHit,
+        wasBurningBeforeHit,
+        burnDpsBeforeHit,
+        burnRemainingBeforeHit,
       });
 
       if (!enemy.dead) {
@@ -336,7 +379,13 @@ function resolveProjectileImpact(ctx: SimContext, proj: SimProjectile): void {
   const executeTriggered =
     proj.executeChance > 0 && !target.isBoss && ctx.rng() < proj.executeChance;
 
-  applyDamageToEnemy(ctx, target, {
+  const wasShatter = isShatterEligible(target, proj.sourceTowerType);
+  const wasPoisonedBeforeHit = target.poisonRemaining > 0 && target.poisonDps > 0;
+  const wasBurningBeforeHit = target.burnRemaining > 0 && target.burnDps > 0;
+  const burnDpsBeforeHit = target.burnDps;
+  const burnRemainingBeforeHit = target.burnRemaining;
+
+  const dealt = applyDamageToEnemy(ctx, target, {
     sourceId: proj.sourceId,
     sourceTowerId: proj.sourceTowerId,
     baseDamage: proj.damage,
@@ -344,7 +393,24 @@ function resolveProjectileImpact(ctx: SimContext, proj: SimProjectile): void {
     armorPierce: proj.armorPierce,
     isCrit: proj.isCrit,
     critMultiplier: proj.critMultiplier,
+    damageMultiplier: wasShatter ? 1.45 : 1,
     instantExecute: executeTriggered,
+    isHeroBasicAttack: Boolean(proj.sourceHeroId),
+  });
+
+  triggerPostHitSynergies({
+    ctx,
+    enemy: target,
+    hitDamage: dealt,
+    sourceId: proj.sourceId,
+    sourceTowerId: proj.sourceTowerId,
+    sourceTowerType: proj.sourceTowerType,
+    sourceHeroId: proj.sourceHeroId,
+    wasShatter,
+    wasPoisonedBeforeHit,
+    wasBurningBeforeHit,
+    burnDpsBeforeHit,
+    burnRemainingBeforeHit,
   });
 
   if (!target.dead) {

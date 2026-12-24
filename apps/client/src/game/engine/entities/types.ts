@@ -1,9 +1,12 @@
 import type {
   BattlePhase,
   DamageType,
+  ElementalSynergyId,
   EnemyId,
+  GameMode,
   HeroId,
   MapDefinition,
+  MapLandmarkDefinition,
   SpellId,
   TargetPriority,
   TechModifiers,
@@ -81,6 +84,11 @@ export interface SimEnemy {
   stunRemaining: number;
   hasteMultiplier: number;
   hasteRemaining: number;
+  /** Armor & magic resist shred (Superconduct synergy, up to 0.40) */
+  shredAmount: number;
+  shredRemaining: number;
+  /** Internal cooldown timestamp to prevent Inferno chain infinite loops */
+  infernoCooldownUntil: number;
   /** Melee engagement (ally instanceId or 'hero') */
   engagedById?: string;
   /** Enemy special ability cooldown */
@@ -119,6 +127,9 @@ export interface SimAlly {
   towerInstanceId?: string;
   /** Paladin self-heal cooldown */
   selfHealTimer: number;
+  /** Holy Rally synergy aura state */
+  holyRallyBuffed: boolean;
+  holyRallyEmitCooldown: number;
   outOfCombatTimer: number;
   dead: boolean;
 }
@@ -141,6 +152,9 @@ export interface SimHero {
   canHitAir: boolean;
   combatStyle: 'melee' | 'ranged';
   damageType: DamageType;
+  splashRadius: number;
+  basicBurnDps: number;
+  basicBurnDuration: number;
   level: number;
   xp: number;
   nextLevelXp: number;
@@ -160,6 +174,8 @@ export interface SimProjectile {
   kind: RenderProjectileKind;
   sourceId: string;
   sourceTowerId?: string;
+  sourceTowerType?: TowerId;
+  sourceHeroId?: HeroId;
   targetEnemyId?: string;
   x: number;
   y: number;
@@ -232,8 +248,18 @@ export interface SimSpellCooldown {
   cooldownTotal: number;
 }
 
+export interface SimLandmarkState {
+  def: MapLandmarkDefinition;
+  cooldownRemaining: number;
+  activeRemaining: number;
+  autoTimer: number;
+}
+
 export interface SimContext {
   map: MapDefinition;
+  mode: GameMode;
+  allowedTowers: TowerBaseType[];
+  modeWaves: WaveDefinition[];
   pathsById: Map<string, CompiledPath>;
   compiledPaths: CompiledPath[];
   unlockedTechNodes: TechNodeId[];
@@ -253,14 +279,24 @@ export interface SimContext {
   score: number;
   enemiesDefeated: number;
   towersBuilt: number;
+  t4TowersBuilt: number;
+  bossKilled: boolean;
   towers: SimTower[];
   enemies: SimEnemy[];
   allies: SimAlly[];
   hero: SimHero;
   projectiles: SimProjectile[];
   groundZones: SimGroundZone[];
+  landmark: SimLandmarkState | null;
   wave: SimWaveState;
   spells: Record<SpellId, SimSpellCooldown>;
+  knownEnemies: Set<EnemyId>;
+  discoveredEnemies: EnemyId[];
+  killStreak: number;
+  killStreakTimer: number;
+  maxKillStreak: number;
+  synergyCounts: Record<ElementalSynergyId, number>;
+  landmarkActivations: number;
   selectedSlotId: string | null;
   selectedTowerId: string | null;
   activeSpellTargeting: SpellId | null;

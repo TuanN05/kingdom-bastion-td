@@ -1,9 +1,12 @@
 import type {
   BattlePhase,
   BattleSnapshot,
+  ElementalSynergyId,
   EnemyId,
   GameEngineEvent,
+  GameMode,
   HeroId,
+  LandmarkSnapshot,
   MapDefinition,
   MapId,
   SelectedTowerSnapshot,
@@ -32,9 +35,20 @@ export interface GameEngineConfig {
   heroId: HeroId;
   unlockedTechNodes: TechNodeId[];
   difficulty?: 'normal' | 'hard';
+  mode?: GameMode;
+  knownEnemies?: EnemyId[];
   remoteConfig?: RemoteBalanceConfig;
   /** Optional deterministic RNG function returning [0, 1) for tests */
   rng?: () => number;
+}
+
+export interface BattleAchievementStats {
+  synergyCounts: Record<ElementalSynergyId, number>;
+  maxKillStreak: number;
+  landmarkActivations: number;
+  t4TowersBuilt: number;
+  bossKilled: boolean;
+  discoveredEnemies: EnemyId[];
 }
 
 export interface RenderTower {
@@ -117,7 +131,8 @@ export type RenderProjectileKind =
   | 'frost_bolt'
   | 'cannonball'
   | 'lightning'
-  | 'meteor';
+  | 'meteor'
+  | 'fireball';
 
 export interface RenderProjectile {
   instanceId: string;
@@ -154,6 +169,7 @@ export interface RenderState {
   hero: RenderHero;
   projectiles: RenderProjectile[];
   groundZones: RenderGroundZone[];
+  landmark: LandmarkSnapshot | null;
 }
 
 export interface IGameEngine {
@@ -167,10 +183,13 @@ export interface IGameEngine {
   setTowerPriority(towerInstanceId: string, priority: TargetPriority): boolean;
   setBarracksRally(towerInstanceId: string, pos: Vec2): boolean;
   moveHero(pos: Vec2): boolean;
+  castHeroUltimate(targetPos?: Vec2): boolean;
+  activateLandmark(): boolean;
   castSpell(spellId: SpellId, targetPos: Vec2): boolean;
   callNextWave(): boolean;
   setSpeed(speed: 1 | 2 | 3): void;
   togglePause(paused?: boolean): void;
   getSelectedTowerSnapshot(towerInstanceId: string): SelectedTowerSnapshot | null;
+  getAchievementStats(): BattleAchievementStats;
   getRunSummary(): SubmitRunRequest;
 }

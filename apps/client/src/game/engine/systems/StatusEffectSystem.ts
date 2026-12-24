@@ -56,6 +56,12 @@ export function applyHaste(enemy: SimEnemy, multiplier: number, duration: number
   enemy.hasteRemaining = Math.max(enemy.hasteRemaining, duration);
 }
 
+export function applyShred(enemy: SimEnemy, amount: number, duration: number): void {
+  if (enemy.dead || enemy.leaked || amount <= 0 || duration <= 0) return;
+  enemy.shredAmount = Math.min(0.4, Math.max(enemy.shredAmount, amount));
+  enemy.shredRemaining = Math.max(enemy.shredRemaining, duration);
+}
+
 export function updateStatusEffectSystem(ctx: SimContext, dt: number): void {
   // 1. Update ground zones & apply zone effects
   for (const zone of ctx.groundZones) {
@@ -152,6 +158,14 @@ export function updateStatusEffectSystem(ctx: SimContext, dt: number): void {
       enemy.hasteRemaining = Math.max(0, enemy.hasteRemaining - dt);
       if (enemy.hasteRemaining <= 0) {
         enemy.hasteMultiplier = 1;
+      }
+    }
+
+    // Armor/MR Shred decay (Superconduct)
+    if (enemy.shredRemaining > 0) {
+      enemy.shredRemaining = Math.max(0, enemy.shredRemaining - dt);
+      if (enemy.shredRemaining <= 0) {
+        enemy.shredAmount = 0;
       }
     }
 

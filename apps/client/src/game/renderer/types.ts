@@ -7,13 +7,15 @@ export type InteractionMode =
   | 'move_hero'
   | 'set_rally'
   | 'cast_meteor'
-  | 'cast_reinforcements';
+  | 'cast_reinforcements'
+  | 'cast_hero_ult';
 
 export interface PhaserHostCallbacks {
   onSlotClick(slotId: string, screenX: number, screenY: number): void;
   onTowerClick(towerInstanceId: string, screenX: number, screenY: number): void;
   onGroundClick(worldX: number, worldY: number): void;
   onHeroClick(): void;
+  onLandmarkClick?(): void;
 }
 
 export interface BattleSceneBridge {

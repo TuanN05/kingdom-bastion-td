@@ -2,6 +2,8 @@ export * from './tower.js';
 export * from './enemy.js';
 export * from './hero.js';
 export * from './spell.js';
+export * from './synergy.js';
+export * from './achievement.js';
 export * from './map.js';
 export * from './techTree.js';
 export * from './save.js';

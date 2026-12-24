@@ -4,3 +4,5 @@ export { RadialBuildMenu } from './RadialBuildMenu';
 export { TowerInspectorPanel } from './TowerInspectorPanel';
 export { BottomActionBar } from './BottomActionBar';
 export { BattleResultModal } from './BattleResultModal';
+export { BossHealthBar } from './BossHealthBar';
+export { NewEnemyToast, getEnemyCounterTip } from './NewEnemyToast';

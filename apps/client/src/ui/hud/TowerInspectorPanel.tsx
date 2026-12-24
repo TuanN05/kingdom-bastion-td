@@ -18,6 +18,7 @@ import {
   type TechNodeId,
   type TowerId,
 } from '@kingdom-bastion/shared';
+import { useI18n } from '../../i18n';
 import { haptics } from '../../platform';
 import { AssetIcon } from '../components';
 
@@ -36,12 +37,6 @@ interface TowerInspectorPanelProps {
 }
 
 const PRIORITY_ORDER: TargetPriority[] = ['first', 'strong', 'last', 'close'];
-const PRIORITY_LABELS: Record<TargetPriority, string> = {
-  first: 'First',
-  strong: 'Strongest',
-  last: 'Last',
-  close: 'Closest',
-};
 
 export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
   tower,
@@ -56,15 +51,20 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
   onPreviewUpgradeRange,
   onClose,
 }) => {
+  const { t, isVi, getTowerText } = useI18n();
+
   useEffect(() => {
     return () => {
       onPreviewUpgradeRange?.(null);
     };
   }, [onPreviewUpgradeRange]);
+
   const def = TOWERS[tower.towerId];
+  const loc = getTowerText(tower.towerId);
   const isBarracks = def.baseType === 'barracks';
   const nextUpgrades = def.upgradesTo.map((id) => ({
     def: TOWERS[id],
+    loc: getTowerText(id),
     cost: getEffectiveTowerCost(id, unlockedTechNodes),
   }));
   const isBranching = nextUpgrades.length === 2;
@@ -75,7 +75,6 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
     const isCompact = vh < 460 || vw < 920;
 
     if (isCompact) {
-      // Dock cleanly between TopBar (bottom ~62px) and BottomActionBar (top ~311px) on 844x390
       const dockLeft = screenX > vw * 0.52;
       return {
         isCompact: true,
@@ -89,7 +88,6 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
 
     const panelW = isBranching ? 344 : 292;
     const panelH = isBranching ? 330 : 285;
-    // Place beside tower without covering it
     let left = screenX + 54;
     if (left + panelW > vw - 16) {
       left = screenX - panelW - 54;
@@ -116,6 +114,9 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
     onCyclePriority(tower.instanceId, next);
   };
 
+  const priorityLabel = t(`priority.${tower.priority}`);
+  const damageTypeLabel = t(`damageType.${def.damageType}`);
+
   return (
     <aside
       style={panelLayout.style}
@@ -138,7 +139,7 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
           >
             <AssetIcon
               src={`/assets/towers/${def.id}.png`}
-              alt={def.name}
+              alt={loc.name}
               className={`${isCompact ? 'h-7 w-7' : 'h-9 w-9'} object-contain`}
               fallback={<Shield className="h-5 w-5 text-amber-300" />}
             />
@@ -146,7 +147,7 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h3 className="truncate font-display text-sm font-bold text-amber-200">
-                {def.name}
+                {loc.name}
               </h3>
               <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                 T{def.tier}
@@ -162,10 +163,10 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
                       : 'bg-stone-700/80 text-stone-200'
                 }`}
               >
-                {def.damageType}
+                {damageTypeLabel}
               </span>
               <span className="rounded bg-sky-500/20 px-1.5 py-0.5 font-semibold text-sky-200">
-                {def.canHitAir ? 'Ground & Air' : 'Ground Only'}
+                {def.canHitAir ? t('codex.targetsAirGround') : t('codex.targetsGroundOnly')}
               </span>
               <span className="inline-flex items-center gap-0.5 text-amber-200/75">
                 <Skull className="h-3 w-3" />
@@ -178,7 +179,7 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
           type="button"
           onClick={onClose}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-stone-900/80 text-amber-200 hover:border-amber-400"
-          aria-label="Close tower inspector"
+          aria-label={t('common.close')}
         >
           <X className="h-4 w-4" />
         </button>
@@ -193,19 +194,21 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
         {isBarracks && def.garrison ? (
           <>
             <div>
-              <div className="text-[10px] text-amber-200/65">Soldiers</div>
+              <div className="text-[10px] text-amber-200/65">
+                {isVi ? 'Lính' : 'Soldiers'}
+              </div>
               <div className="font-mono text-xs font-bold text-sky-200">
-                {def.garrison.unitCount} × {def.garrison.unitHp} HP
+                {def.garrison.unitCount} × {def.garrison.unitHp}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-amber-200/65">Damage</div>
+              <div className="text-[10px] text-amber-200/65">{t('inspector.dmgShort')}</div>
               <div className="font-mono text-xs font-bold text-amber-200">
                 {def.garrison.unitDamage}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-amber-200/65">Armor</div>
+              <div className="text-[10px] text-amber-200/65">{t('codex.stat.armor')}</div>
               <div className="font-mono text-xs font-bold text-emerald-300">
                 {Math.round(def.garrison.unitArmor * 100)}%
               </div>
@@ -214,17 +217,17 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
         ) : (
           <>
             <div>
-              <div className="text-[10px] text-amber-200/65">Damage</div>
+              <div className="text-[10px] text-amber-200/65">{t('inspector.dmgShort')}</div>
               <div className="font-mono text-xs font-bold text-amber-200">{def.damage}</div>
             </div>
             <div>
-              <div className="text-[10px] text-amber-200/65">Rate</div>
+              <div className="text-[10px] text-amber-200/65">{t('inspector.spdShort')}</div>
               <div className="font-mono text-xs font-bold text-emerald-300">
                 {def.attackRate.toFixed(2)}/s
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-amber-200/65">Range</div>
+              <div className="text-[10px] text-amber-200/65">{t('inspector.rngShort')}</div>
               <div className="font-mono text-xs font-bold text-sky-200">{def.range}</div>
             </div>
           </>
@@ -240,11 +243,11 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
             }`}
           >
             <Sparkles className="h-4 w-4" />
-            Max Tier Evolution Reached
+            {t('inspector.maxTier')}
           </div>
         ) : (
           <div className={isBranching ? 'grid grid-cols-2 gap-1.5' : 'space-y-1.5'}>
-            {nextUpgrades.map(({ def: upg, cost }, idx) => {
+            {nextUpgrades.map(({ def: upg, loc: upgLoc, cost }, idx) => {
               const affordable = gold >= cost;
               return (
                 <button
@@ -272,7 +275,15 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
                   <div>
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[10px] font-bold uppercase text-amber-300/90">
-                        {isBranching ? (idx === 0 ? 'Path A' : 'Path B') : `Upgrade T${upg.tier}`}
+                        {isBranching
+                          ? idx === 0
+                            ? isVi
+                              ? 'Nhánh A'
+                              : 'Path A'
+                            : isVi
+                              ? 'Nhánh B'
+                              : 'Path B'
+                          : `${t('inspector.upgrade')} T${upg.tier}`}
                       </span>
                       <span
                         className={`flex items-center gap-0.5 font-mono text-xs font-extrabold ${
@@ -286,17 +297,17 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
                     <div className={`${isCompact ? 'mt-0.5' : 'mt-1'} flex items-center gap-1.5`}>
                       <AssetIcon
                         src={`/assets/towers/${upg.id}.png`}
-                        alt={upg.name}
+                        alt={upgLoc.name}
                         className={`${isCompact ? 'h-6 w-6' : 'h-7 w-7'} shrink-0 object-contain`}
                         fallback={<ArrowUpCircle className="h-5 w-5 text-amber-300" />}
                       />
                       <span className="font-display text-xs font-bold leading-tight text-amber-100">
-                        {upg.name}
+                        {upgLoc.name}
                       </span>
                     </div>
                     {!isCompact && (
                       <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-amber-100/75">
-                        {upg.description}
+                        {upgLoc.description}
                       </p>
                     )}
                   </div>
@@ -321,7 +332,7 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
             }`}
           >
             <Flag className="h-3.5 w-3.5 text-sky-300" />
-            Set Rally
+            {t('inspector.setRally')}
           </button>
         ) : (
           <button
@@ -330,10 +341,9 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
             className={`kb-btn-stone flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold ${
               isCompact ? 'min-h-[38px] py-1' : 'min-h-[42px] py-1.5'
             }`}
-            title="Cycle Targeting Priority"
           >
             <Crosshair className="h-3.5 w-3.5 text-amber-400" />
-            <span>Target: {PRIORITY_LABELS[tower.priority]}</span>
+            <span className="truncate">{t('inspector.priority', { priority: priorityLabel })}</span>
           </button>
         )}
 
@@ -346,10 +356,10 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
           className={`kb-btn-crimson flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-extrabold ${
             isCompact ? 'min-h-[38px] py-1' : 'min-h-[42px] py-1.5'
           }`}
-          title="Sell Tower for 75% Gold Refund"
+          title={t('inspector.sell', { gold: tower.sellRefund })}
         >
           <Trash2 className="h-3.5 w-3.5" />
-          <span>+{tower.sellRefund}g</span>
+          <span>+{t('common.goldValue', { gold: tower.sellRefund })}</span>
         </button>
       </div>
     </aside>

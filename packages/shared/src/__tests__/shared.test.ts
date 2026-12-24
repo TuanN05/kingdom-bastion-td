@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACHIEVEMENTS,
+  ACHIEVEMENT_LIST,
   BASE_TOWER_IDS,
   CAMPAIGN_MAPS,
   ENEMIES,
@@ -14,6 +16,8 @@ import {
   MAP_LIST,
   SELL_REFUND_RATIO,
   SPELLS,
+  SYNERGIES,
+  SYNERGY_LIST,
   TECH_BRANCHES,
   TECH_NODE_LIST,
   TECH_TREE,
@@ -27,6 +31,7 @@ import {
   calculateSpentStars,
   calculateSplashMultiplier,
   calculateStarRating,
+  calculateTotalEarnedStars,
   canUnlockTechNode,
   computeTechModifiers,
   createDefaultSavePayload,
@@ -34,8 +39,10 @@ import {
   getBattleStartingGold,
   getEffectiveTowerCost,
   getEndlessEnemyHpMultiplier,
+  getModeWaves,
   getSmoothPathMetadata,
   getTowerTotalInvestedCost,
+  isHeroUnlocked,
   pointToPolylineDistance,
   rollCritical,
   sampleSmoothPath,
@@ -191,6 +198,7 @@ describe('Economy & Tech Tree Formulas', () => {
     expect(save.profile.mapProgress.map_01.unlocked).toBe(true);
     expect(save.profile.mapProgress.map_02.unlocked).toBe(false);
     expect(save.profile.selectedHeroId).toBe('sir_roland');
+    expect(save.profile.gameplay.language).toBe('en');
   });
 });
 
@@ -230,10 +238,32 @@ describe('Tower, Enemy, Hero, and Spell Data Integrity', () => {
     expect(ENEMIES.necromancer.ability?.kind).toBe('summon_minions');
   });
 
-  it('defines both heroes with 10 scaling levels and both spells', () => {
-    expect(HERO_LIST).toHaveLength(2);
+  it('defines all three heroes (including Ignis) with 10 scaling levels and both spells', () => {
+    expect(HERO_LIST).toHaveLength(3);
     expect(HEROES.sir_roland.combatStyle).toBe('melee');
+    expect(HEROES.sir_roland.skillTargeting).toBe('self');
+    expect(HEROES.sir_roland.unlockStars).toBe(0);
     expect(HEROES.lyra.combatStyle).toBe('ranged');
+    expect(HEROES.lyra.skillTargeting).toBe('ground');
+    expect(HEROES.lyra.unlockStars).toBe(0);
+    expect(HEROES.ignis.combatStyle).toBe('ranged');
+    expect(HEROES.ignis.damageType).toBe('magic');
+    expect(HEROES.ignis.canHitAir).toBe(true);
+    expect(HEROES.ignis.attackRange).toBe(175);
+    expect(HEROES.ignis.splashRadius).toBe(42);
+    expect(HEROES.ignis.unlockStars).toBe(6);
+    expect(HEROES.ignis.skillTargeting).toBe('ground');
+    expect(HEROES.ignis.skill.name).toBe('Phoenix Nova');
+    expect(HEROES.ignis.skill.cooldown).toBe(22);
+    expect(HEROES.ignis.skill.radius).toBe(135);
+    expect(HEROES.ignis.skill.burnDps).toBe(24);
+    expect(HEROES.ignis.skill.burnDuration).toBe(4);
+
+    expect(isHeroUnlocked('sir_roland', 0)).toBe(true);
+    expect(isHeroUnlocked('lyra', 0)).toBe(true);
+    expect(isHeroUnlocked('ignis', 5)).toBe(false);
+    expect(isHeroUnlocked('ignis', 6)).toBe(true);
+
     for (const hero of HERO_LIST) {
       expect(hero.levels).toHaveLength(10);
       for (let i = 1; i < hero.levels.length; i++) {
@@ -485,7 +515,152 @@ describe('Smooth Organic Spline Paths & Combat Juice Events', () => {
         radius: 170,
         targetTowerId: 't1',
       },
+      {
+        type: 'SYNERGY_TRIGGERED',
+        synergy: 'shatter',
+        position: { x: 400, y: 350 },
+        bonusDamage: 65,
+      },
+      {
+        type: 'LANDMARK_ACTIVATED',
+        landmarkId: 'lm_map_05_royal_ballista',
+        kind: 'royal_ballista',
+        position: { x: 790, y: 360 },
+        targetPos: { x: 1120, y: 360 },
+        radius: 90,
+      },
+      {
+        type: 'KILL_STREAK',
+        count: 10,
+        label: 'UNSTOPPABLE!',
+        bonusGold: 25,
+        position: { x: 520, y: 320 },
+      },
+      {
+        type: 'NEW_ENEMY_ENCOUNTERED',
+        enemyId: 'wyvern',
+      },
     ];
-    expect(events).toHaveLength(4);
+    expect(events).toHaveLength(8);
+  });
+});
+
+describe('Packages B + C: Synergies, Landmarks, Challenge Modes & Achievements', () => {
+  it('defines all 4 elemental synergies and 12 achievements with star rewards', () => {
+    expect(SYNERGY_LIST).toHaveLength(4);
+    expect(Object.keys(SYNERGIES)).toEqual(['shatter', 'superconduct', 'inferno', 'holy_rally']);
+
+    expect(ACHIEVEMENT_LIST).toHaveLength(12);
+    for (const ach of ACHIEVEMENT_LIST) {
+      expect(ach.starReward).toBe(1);
+      expect(ACHIEVEMENTS[ach.id]).toBeDefined();
+    }
+  });
+
+  it('computes total earned stars across campaign, Heroic/Iron clears, and achievements', () => {
+    const save = createDefaultSavePayload({
+      playerId: 'p_star',
+      username: 'Tactician',
+      isGuest: false,
+      deviceId: 'dev_star',
+    });
+    expect(save.profile.heroProgress.ignis.unlocked).toBe(false);
+    expect(save.profile.discoveredEnemies).toEqual([]);
+    expect(save.profile.unlockedAchievements).toEqual([]);
+    expect(save.profile.tutorialCompleted).toBe(false);
+
+    save.profile.mapProgress.map_01.bestStars = 3;
+    save.profile.mapProgress.map_01.heroicCleared = true; // +1
+    save.profile.mapProgress.map_01.ironCleared = true; // +1
+    save.profile.mapProgress.map_02.bestStars = 2;
+    save.profile.unlockedAchievements = ['first_victory', 'flawless_defender', 'first_victory']; // 2 unique = +2
+
+    expect(calculateTotalEarnedStars(save.profile)).toBe(3 + 1 + 1 + 2 + 2);
+  });
+
+  it('verifies interactive landmarks and worldMapPos across all maps with >= 52px slot clearance', () => {
+    const expectedKinds = [
+      'scout_windmill',
+      'bog_snare',
+      'avalanche',
+      'magma_geyser',
+      'royal_ballista',
+    ];
+
+    CAMPAIGN_MAPS.forEach((map, idx) => {
+      expect(map.landmark).toBeDefined();
+      expect(map.landmark!.kind).toBe(expectedKinds[idx]);
+      expect(map.ironAllowedTowers).toHaveLength(2);
+      expect(map.worldMapPos).toBeDefined();
+      for (const slot of map.buildSlots) {
+        const d = Math.hypot(map.landmark!.x - slot.x, map.landmark!.y - slot.y);
+        expect(d).toBeGreaterThanOrEqual(52);
+      }
+    });
+    expect(MAPS.endless.worldMapPos).toEqual({ x: 55, y: 22 });
+  });
+
+  it('generates balanced Heroic (6-wave, 1-life) & Iron (1-mega-wave, 2-tower) modes and validates runs', () => {
+    const heroic = getModeWaves(MAPS.map_05, 'heroic');
+    expect(heroic.waves).toHaveLength(6);
+    expect(heroic.startingLives).toBe(1);
+    expect(heroic.startingGold).toBeGreaterThan(MAPS.map_05.startingGold);
+    expect(heroic.waves[5].groups.some((g) => g.enemyId === 'boss_warlord')).toBe(true);
+
+    const iron = getModeWaves(MAPS.map_01, 'iron');
+    expect(iron.waves).toHaveLength(1);
+    expect(iron.startingLives).toBe(1);
+    expect(iron.allowedTowers).toEqual(['archer', 'barracks']);
+    expect(getBattleStartingGold('map_01', ['hero_spells_t3'], 'iron')).toBe(iron.startingGold + 60);
+
+    const validHeroicRun = validateSubmittedRun({
+      mapId: 'map_01',
+      heroId: 'ignis',
+      mode: 'heroic',
+      victory: true,
+      wavesCleared: 6,
+      livesRemaining: 1,
+      score: 7500,
+      enemiesDefeated: 120,
+      goldEarned: 1900,
+      towersBuilt: 8,
+      durationSeconds: 180,
+      clientVersion: '1.1.0',
+    });
+    expect(validHeroicRun.valid).toBe(true);
+    expect(validHeroicRun.starsAwarded).toBe(1);
+
+    const invalidHeroicLives = validateSubmittedRun({
+      mapId: 'map_01',
+      heroId: 'ignis',
+      mode: 'heroic',
+      victory: true,
+      wavesCleared: 6,
+      livesRemaining: 5,
+      score: 7500,
+      enemiesDefeated: 120,
+      goldEarned: 1900,
+      towersBuilt: 8,
+      durationSeconds: 180,
+      clientVersion: '1.1.0',
+    });
+    expect(invalidHeroicLives.valid).toBe(false);
+
+    const validIronRun = validateSubmittedRun({
+      mapId: 'map_01',
+      heroId: 'sir_roland',
+      mode: 'iron',
+      victory: true,
+      wavesCleared: 1,
+      livesRemaining: 1,
+      score: 4800,
+      enemiesDefeated: 70,
+      goldEarned: 1400,
+      towersBuilt: 7,
+      durationSeconds: 110,
+      clientVersion: '1.1.0',
+    });
+    expect(validIronRun.valid).toBe(true);
+    expect(validIronRun.starsAwarded).toBe(1);
   });
 });

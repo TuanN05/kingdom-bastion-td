@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '@kingdom-bastion/shared';
+import { getCurrentLanguage, tStatic } from '../../../i18n';
 import { ensureFallbackTextures } from '../ProceduralTextures';
 import {
   sheetTextureKey,
@@ -72,8 +73,8 @@ export class PreloadScene extends Phaser.Scene {
       .setOrigin(0, 0.5);
 
     this.statusText = this.add
-      .text(cx, cy + 32, 'Preparing battlefield...', {
-        fontFamily: 'system-ui, sans-serif',
+      .text(cx, cy + 32, tStatic('common.loading'), {
+        fontFamily: "'Be Vietnam Pro', 'Inter', Arial, sans-serif",
         fontSize: '14px',
         color: '#cbd5e1',
       })
@@ -129,7 +130,12 @@ export class PreloadScene extends Phaser.Scene {
         this.progressBar.width = Math.max(4, Math.round(368 * value));
       }
       if (this.statusText) {
-        this.statusText.setText(`Loading realm assets... ${Math.round(value * 100)}%`);
+        const pct = Math.round(value * 100);
+        this.statusText.setText(
+          getCurrentLanguage() === 'vi'
+            ? `Đang tải chiến trường... ${pct}%`
+            : `Loading realm assets... ${pct}%`,
+        );
       }
     };
 

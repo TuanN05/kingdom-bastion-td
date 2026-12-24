@@ -1,5 +1,5 @@
 import type { HeroId } from './hero.js';
-import type { MapId } from './map.js';
+import type { GameMode, MapId } from './map.js';
 import type { SavePayload } from './save.js';
 
 export interface AuthUserDTO {
@@ -43,6 +43,7 @@ export interface SaveSyncResponseDTO {
 export interface SubmitRunRequestDTO {
   mapId: MapId;
   heroId: HeroId;
+  mode?: GameMode;
   victory: boolean;
   wavesCleared: number;
   livesRemaining: number;
@@ -53,6 +54,8 @@ export interface SubmitRunRequestDTO {
   durationSeconds: number;
   clientVersion: string;
 }
+
+export type SubmitRunRequest = SubmitRunRequestDTO;
 
 export interface SubmitRunResponseDTO {
   accepted: boolean;

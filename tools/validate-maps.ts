@@ -6,6 +6,7 @@ import {
   LOGICAL_WIDTH,
   MAP_LIST,
   generateEndlessWave,
+  getModeWaves,
   getSmoothPathMetadata,
   pointToPolylineDistance,
   type MapDefinition,
@@ -13,6 +14,7 @@ import {
 } from '../packages/shared/src/index.js';
 
 const MIN_SLOT_SPACING = 72;
+const MIN_LANDMARK_SLOT_CLEARANCE = 52;
 const MIN_ROAD_CLEARANCE = 44;
 const MIN_SMOOTH_ROAD_CLEARANCE = 52;
 const MAX_ROAD_DISTANCE = 170;
@@ -169,6 +171,49 @@ export function validateMap(map: MapDefinition): {
           `Map ${map.id} slots "${slot.id}" and "${other.id}" overlap (dist=${slotDist.toFixed(1)}px < ${MIN_SLOT_SPACING}px)`,
         );
       }
+    }
+  }
+
+  // Validate optional interactive map landmark
+  if (map.landmark) {
+    const lm = map.landmark;
+    if (lm.x < 40 || lm.x > LOGICAL_WIDTH - 40 || lm.y < safeMinY || lm.y > safeMaxY) {
+      errors.push(
+        `Map ${map.id} landmark "${lm.id}" (${lm.x}, ${lm.y}) out of safe HUD bounds`,
+      );
+    }
+    if (
+      lm.targetPos.x < 0 ||
+      lm.targetPos.x > LOGICAL_WIDTH ||
+      lm.targetPos.y < safeMinY ||
+      lm.targetPos.y > safeMaxY
+    ) {
+      errors.push(
+        `Map ${map.id} landmark "${lm.id}" targetPos (${lm.targetPos.x}, ${lm.targetPos.y}) out of safe HUD bounds`,
+      );
+    }
+    if (lm.radius <= 0 || lm.cooldown <= 0 || lm.duration <= 0 || lm.cost < 0) {
+      errors.push(`Map ${map.id} landmark "${lm.id}" has invalid radius/cooldown/duration/cost`);
+    }
+    for (const slot of map.buildSlots) {
+      const lmDist = dist({ x: lm.x, y: lm.y }, slot);
+      if (lmDist < MIN_LANDMARK_SLOT_CLEARANCE) {
+        errors.push(
+          `Map ${map.id} landmark "${lm.id}" overlaps build slot "${slot.id}" (dist=${lmDist.toFixed(1)}px < ${MIN_LANDMARK_SLOT_CLEARANCE}px)`,
+        );
+      }
+    }
+  }
+
+  // Validate Heroic & Iron challenge mode generation for campaign maps
+  if (!map.isEndless) {
+    const heroic = getModeWaves(map, 'heroic');
+    if (heroic.waves.length !== 6 || heroic.startingLives !== 1) {
+      errors.push(`Map ${map.id} Heroic mode failed sanity check (waves=${heroic.waves.length}, lives=${heroic.startingLives})`);
+    }
+    const iron = getModeWaves(map, 'iron');
+    if (iron.waves.length !== 1 || iron.startingLives !== 1 || iron.allowedTowers.length < 1) {
+      errors.push(`Map ${map.id} Iron mode failed sanity check (waves=${iron.waves.length}, lives=${iron.startingLives})`);
     }
   }
 

@@ -1,10 +1,14 @@
+import { ACHIEVEMENTS } from '../data/achievements.data.js';
+import { HEROES } from '../data/heroes.data.js';
 import { MAPS } from '../data/maps/index.js';
 import { SELL_REFUND_RATIO, TOWERS } from '../data/towers.data.js';
 import { TECH_TREE } from '../data/techTree.data.js';
-import type { MapId } from '../types/map.js';
-import type { SavePayload } from '../types/save.js';
+import type { HeroId } from '../types/hero.js';
+import type { GameMode, MapId } from '../types/map.js';
+import type { PlayerProfile, SavePayload } from '../types/save.js';
 import type { TechEffectKey, TechNodeId } from '../types/techTree.js';
 import type { TowerDefinition, TowerId } from '../types/tower.js';
+import { getModeWaves } from './modes.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
@@ -177,15 +181,53 @@ export function canUnlockTechNode(
 }
 
 /**
- * Computes starting gold for a battle including tech tree bonuses.
+ * Computes total earnable & spendable stars across campaign ratings (0..3 per map),
+ * Heroic Challenge clears (+1 each), Iron Challenge clears (+1 each), and unlocked achievements (+1 each).
+ */
+export function calculateTotalEarnedStars(
+  profile: Pick<PlayerProfile, 'mapProgress' | 'unlockedAchievements'>,
+): number {
+  let total = 0;
+
+  for (const progress of Object.values(profile.mapProgress)) {
+    if (!progress) continue;
+    total += progress.bestStars ?? 0;
+    if (progress.heroicCleared) total += 1;
+    if (progress.ironCleared) total += 1;
+  }
+
+  const seenAchievements = new Set(profile.unlockedAchievements ?? []);
+  for (const achId of seenAchievements) {
+    const def = ACHIEVEMENTS[achId];
+    if (def) {
+      total += def.starReward;
+    }
+  }
+
+  return total;
+}
+
+/**
+ * Checks whether a hero is unlocked given the player's total earned stars.
+ */
+export function isHeroUnlocked(heroId: HeroId, totalStarsEarned: number): boolean {
+  const def = HEROES[heroId];
+  if (!def) return false;
+  return totalStarsEarned >= (def.unlockStars ?? 0);
+}
+
+/**
+ * Computes starting gold for a battle including game mode scaling and tech tree bonuses.
  */
 export function getBattleStartingGold(
   mapId: MapId,
   unlockedNodes: readonly TechNodeId[] = [],
+  mode: GameMode = 'campaign',
 ): number {
   const map = MAPS[mapId];
+  const modeCfg = getModeWaves(map, mode);
   const mods = computeTechModifiers(unlockedNodes);
-  return map.startingGold + mods.startingGoldAdd;
+  return modeCfg.startingGold + mods.startingGoldAdd;
 }
 
 /**
@@ -212,6 +254,8 @@ export function createDefaultSavePayload(params: {
       bestWave: 0,
       bestLivesLeft: 0,
       playCount: 0,
+      heroicCleared: false,
+      ironCleared: false,
     };
   }
 
@@ -232,6 +276,7 @@ export function createDefaultSavePayload(params: {
       heroProgress: {
         sir_roland: { heroId: 'sir_roland', unlocked: true, level: 1, xp: 0 },
         lyra: { heroId: 'lyra', unlocked: true, level: 1, xp: 0 },
+        ignis: { heroId: 'ignis', unlocked: false, level: 1, xp: 0 },
       },
       audio: {
         masterVolume: 0.85,
@@ -243,7 +288,11 @@ export function createDefaultSavePayload(params: {
         defaultSpeed: 1,
         showDamageNumbers: true,
         hapticsEnabled: true,
+        language: 'en',
       },
+      discoveredEnemies: [],
+      unlockedAchievements: [],
+      tutorialCompleted: false,
     },
   };
 }

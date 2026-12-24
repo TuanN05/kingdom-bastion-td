@@ -742,4 +742,405 @@ describe('Kingdom Bastion TD Backend API', () => {
       }
     });
   });
+
+  describe('Packages B + C: Ignis Hero, Heroic/Iron Modes & Extended Cloud Save Merge', () => {
+    async function createUser(username: string): Promise<AuthResponseDTO> {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username, password: 'Password123!' },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json<AuthResponseDTO>();
+    }
+
+    it('accepts Ignis hero runs and validates Heroic & Iron challenge modes accurately', async () => {
+      const pyromancer = await createUser('IgnisMaster');
+
+      // Valid Ignis Campaign victory on map_02
+      const ignisCampaign = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${pyromancer.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_02',
+          heroId: 'ignis',
+          mode: 'campaign',
+          wavesCleared: 11,
+          livesRemaining: 20,
+          score: 11200,
+          enemiesDefeated: 170,
+          goldEarned: 2100,
+          durationSeconds: 340,
+        }),
+      });
+      expect(ignisCampaign.statusCode).toBe(200);
+      expect(ignisCampaign.json()).toMatchObject({
+        accepted: true,
+        starsAwarded: 3,
+        entry: {
+          heroId: 'ignis',
+          mapId: 'map_02',
+          score: 11200,
+        },
+      });
+
+      // Valid Heroic Challenge run on map_01 (6 waves, 1 life -> 1★)
+      const heroicValid = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${pyromancer.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_01',
+          heroId: 'ignis',
+          mode: 'heroic',
+          victory: true,
+          wavesCleared: 6,
+          livesRemaining: 1,
+          score: 7800,
+          enemiesDefeated: 110,
+          goldEarned: 1900,
+          durationSeconds: 180,
+        }),
+      });
+      expect(heroicValid.statusCode).toBe(200);
+      expect(heroicValid.json()).toMatchObject({
+        accepted: true,
+        starsAwarded: 1,
+        entry: {
+          heroId: 'ignis',
+          mapId: 'map_01',
+          wavesCleared: 6,
+        },
+      });
+
+      // Valid Iron Challenge run on map_03 (1 mega-wave, 1 life -> 1★)
+      const ironValid = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${pyromancer.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_03',
+          heroId: 'ignis',
+          mode: 'iron',
+          victory: true,
+          wavesCleared: 1,
+          livesRemaining: 1,
+          score: 5200,
+          enemiesDefeated: 85,
+          goldEarned: 1650,
+          durationSeconds: 95,
+        }),
+      });
+      expect(ironValid.statusCode).toBe(200);
+      expect(ironValid.json()).toMatchObject({
+        accepted: true,
+        starsAwarded: 1,
+        entry: {
+          heroId: 'ignis',
+          mapId: 'map_03',
+          wavesCleared: 1,
+        },
+      });
+
+      // Invalid Heroic run: 2 lives remaining exceeds Heroic 1-life cap -> 422
+      const heroicBadLives = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${pyromancer.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_01',
+          heroId: 'ignis',
+          mode: 'heroic',
+          victory: true,
+          wavesCleared: 6,
+          livesRemaining: 2,
+          score: 6500,
+          durationSeconds: 150,
+        }),
+      });
+      expect(heroicBadLives.statusCode).toBe(422);
+      expect(heroicBadLives.json().accepted).toBe(false);
+
+      // Invalid Heroic run: 10 waves exceeds Heroic 6-wave cap -> 422
+      const heroicBadWaves = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${pyromancer.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_01',
+          heroId: 'ignis',
+          mode: 'heroic',
+          victory: true,
+          wavesCleared: 10,
+          livesRemaining: 1,
+          score: 6500,
+          durationSeconds: 180,
+        }),
+      });
+      expect(heroicBadWaves.statusCode).toBe(422);
+      expect(heroicBadWaves.json().accepted).toBe(false);
+
+      // Invalid Iron run: 2 waves exceeds Iron 1-mega-wave cap -> 422
+      const ironBadWaves = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${pyromancer.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_03',
+          heroId: 'sir_roland',
+          mode: 'iron',
+          victory: true,
+          wavesCleared: 2,
+          livesRemaining: 1,
+          score: 4000,
+          durationSeconds: 90,
+        }),
+      });
+      expect(ironBadWaves.statusCode).toBe(422);
+      expect(ironBadWaves.json().accepted).toBe(false);
+    });
+
+    it('preserves achievements, bestiary, Heroic/Iron clears, tutorial, Ignis XP, and stars on OCC merge', async () => {
+      const { token, user } = await createUser('OccMergerBC');
+
+      // Initial save -> version 2
+      const baseSave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'pc-desktop',
+        nowIso: '2026-12-20T10:00:00.000Z',
+      });
+      baseSave.profile.mapProgress.map_01.completed = true;
+      baseSave.profile.mapProgress.map_01.bestStars = 3;
+      baseSave.profile.mapProgress.map_02.unlocked = true;
+      baseSave.profile.discoveredEnemies = ['goblin', 'wolf'];
+      baseSave.profile.unlockedAchievements = ['first_victory'];
+
+      const put1 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: baseSave },
+      });
+      expect(put1.statusCode).toBe(200);
+      const v2: SavePayload = put1.json().save;
+      expect(v2.version).toBe(2);
+
+      // Device A clears map_01 Heroic, discovers orc_knight & harpy, unlocks heroic_champion, finishes tutorial -> version 3
+      const deviceA: SavePayload = structuredClone(v2);
+      deviceA.updatedAt = '2026-12-20T11:00:00.000Z';
+      deviceA.profile.mapProgress.map_01.heroicCleared = true;
+      deviceA.profile.mapProgress.map_02.completed = true;
+      deviceA.profile.mapProgress.map_02.bestStars = 3;
+      deviceA.profile.discoveredEnemies = ['goblin', 'wolf', 'orc_knight', 'harpy'];
+      deviceA.profile.unlockedAchievements = ['first_victory', 'heroic_champion'];
+      deviceA.profile.tutorialCompleted = true;
+      deviceA.profile.heroProgress.ignis = { heroId: 'ignis', unlocked: true, level: 2, xp: 80 };
+
+      const put2 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: deviceA },
+      });
+      expect(put2.statusCode).toBe(200);
+      expect(put2.json().save.version).toBe(3);
+
+      // Stale Device B (version 2!) clears map_01 Iron, discovers golem & wyvern, unlocks iron_will & shatter_master, levels Ignis to 4
+      const deviceB: SavePayload = structuredClone(v2);
+      deviceB.deviceId = 'android-phone';
+      deviceB.updatedAt = '2026-12-20T12:00:00.000Z';
+      deviceB.profile.mapProgress.map_01.ironCleared = true;
+      deviceB.profile.discoveredEnemies = ['goblin', 'golem', 'wyvern'];
+      deviceB.profile.unlockedAchievements = ['first_victory', 'iron_will', 'shatter_master'];
+      deviceB.profile.tutorialCompleted = false;
+      deviceB.profile.heroProgress.ignis = { heroId: 'ignis', unlocked: true, level: 4, xp: 340 };
+
+      const conflictRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: deviceB },
+      });
+      expect(conflictRes.statusCode).toBe(200);
+      const body = conflictRes.json();
+      expect(body.conflict).toBe(true);
+      expect(body.status).toBe('merged');
+      expect(body.save.version).toBe(4);
+
+      const merged: SavePayload = body.save;
+      expect(merged.profile.mapProgress.map_01.heroicCleared).toBe(true);
+      expect(merged.profile.mapProgress.map_01.ironCleared).toBe(true);
+      expect(merged.profile.tutorialCompleted).toBe(true);
+      expect(merged.profile.discoveredEnemies).toEqual(
+        expect.arrayContaining(['goblin', 'wolf', 'orc_knight', 'harpy', 'golem', 'wyvern']),
+      );
+      expect(merged.profile.discoveredEnemies).toHaveLength(6);
+      expect(merged.profile.unlockedAchievements).toEqual(
+        expect.arrayContaining(['first_victory', 'heroic_champion', 'iron_will', 'shatter_master']),
+      );
+      expect(merged.profile.unlockedAchievements).toHaveLength(4);
+      expect(merged.profile.heroProgress.ignis).toEqual({
+        heroId: 'ignis',
+        unlocked: true,
+        level: 4,
+        xp: 340,
+      });
+      // Stars: map_01 (3★ + Heroic 1★ + Iron 1★ = 5) + map_02 (3★) + 4 achievements (4★) = 12★
+      expect(merged.profile.totalStarsEarned).toBe(12);
+    });
+
+    it('remains 100% backward-compatible with legacy 2-hero saves stored in SQLite or sent by older clients', async () => {
+      const { token, user } = await createUser('LegacyPlayer');
+
+      // Insert a pre-Package-B save row directly into SQLite (no ignis, no heroicCleared/ironCleared, no bestiary/achievements)
+      const legacySave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'old-client',
+      });
+      const legacyJson = JSON.parse(JSON.stringify(legacySave));
+      delete legacyJson.profile.heroProgress.ignis;
+      delete legacyJson.profile.discoveredEnemies;
+      delete legacyJson.profile.unlockedAchievements;
+      delete legacyJson.profile.tutorialCompleted;
+      for (const mp of Object.values(legacyJson.profile.mapProgress) as Array<Record<string, unknown>>) {
+        delete mp.heroicCleared;
+        delete mp.ironCleared;
+      }
+      legacyJson.profile.mapProgress.map_01.completed = true;
+      legacyJson.profile.mapProgress.map_01.bestStars = 3;
+      legacyJson.profile.totalStarsEarned = 3;
+
+      app.db
+        .prepare('INSERT INTO saves (user_id, version, payload_json, updated_at) VALUES (?, ?, ?, ?)')
+        .run(user.id, 2, JSON.stringify(legacyJson), new Date().toISOString());
+
+      // GET /api/save backfills all Package B+C fields seamlessly
+      const loaded = await app.inject({
+        method: 'GET',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(loaded.statusCode).toBe(200);
+      const loadedSave: SavePayload = loaded.json().save;
+      expect(loadedSave.profile.heroProgress.ignis).toEqual({
+        heroId: 'ignis',
+        unlocked: false,
+        level: 1,
+        xp: 0,
+      });
+      expect(loadedSave.profile.discoveredEnemies).toEqual([]);
+      expect(loadedSave.profile.unlockedAchievements).toEqual([]);
+      expect(loadedSave.profile.tutorialCompleted).toBe(false);
+      expect(loadedSave.profile.mapProgress.map_01.heroicCleared).toBe(false);
+      expect(loadedSave.profile.mapProgress.map_01.ironCleared).toBe(false);
+
+      // PUT /api/save from an older 2-hero client payload also validates and persists cleanly
+      legacyJson.version = 2;
+      const putLegacy = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: legacyJson },
+      });
+      expect(putLegacy.statusCode).toBe(200);
+      expect(putLegacy.json().save.version).toBe(3);
+      expect(putLegacy.json().save.profile.heroProgress.ignis.heroId).toBe('ignis');
+    });
+
+    it('validates and preserves optional gameplay.language ("en" | "vi") across save and OCC merge', async () => {
+      const { token, user } = await createUser('BilingualPlayer');
+
+      const baseSave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'vn-android',
+        nowIso: '2026-12-23T10:00:00.000Z',
+      });
+      (baseSave.profile.gameplay as { language?: 'en' | 'vi' }).language = 'vi';
+
+      // Valid language 'vi' is accepted and persisted
+      const putVi = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: baseSave },
+      });
+      expect(putVi.statusCode).toBe(200);
+      expect(putVi.json().save.profile.gameplay.language).toBe('vi');
+
+      const getVi = await app.inject({
+        method: 'GET',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(getVi.statusCode).toBe(200);
+      expect(getVi.json().save.profile.gameplay.language).toBe('vi');
+
+      // Invalid language code is rejected by Zod with 400
+      const invalidLangSave = structuredClone(putVi.json().save);
+      invalidLangSave.profile.gameplay.language = 'fr';
+      const badLang = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: invalidLangSave },
+      });
+      expect(badLang.statusCode).toBe(400);
+      expect(badLang.json().error).toBe('VALIDATION_ERROR');
+
+      // Advance server to version 3 with 'vi'
+      const v2Save = putVi.json().save;
+      const v2Updated = structuredClone(v2Save);
+      v2Updated.updatedAt = '2026-12-23T11:00:00.000Z';
+      v2Updated.profile.mapProgress.map_01.completed = true;
+      v2Updated.profile.mapProgress.map_01.bestStars = 3;
+      const putV3 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: v2Updated },
+      });
+      expect(putV3.statusCode).toBe(200);
+      expect(putV3.json().save.version).toBe(3);
+
+      // Stale client (version 2, newer timestamp, missing `language` field) triggers OCC merge -> preserves 'vi'
+      const staleNoLang = structuredClone(v2Save);
+      staleNoLang.updatedAt = new Date(Date.now() + 60_000).toISOString();
+      delete staleNoLang.profile.gameplay.language;
+      staleNoLang.profile.discoveredEnemies = ['goblin'];
+
+      const mergeKeepVi = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: staleNoLang },
+      });
+      expect(mergeKeepVi.statusCode).toBe(200);
+      expect(mergeKeepVi.json().conflict).toBe(true);
+      expect(mergeKeepVi.json().status).toBe('merged');
+      expect(mergeKeepVi.json().save.profile.gameplay.language).toBe('vi');
+
+      // Stale client (version 2, newer timestamp than server, explicit 'en') updates language to 'en' on merge
+      const staleEn = structuredClone(v2Save);
+      staleEn.updatedAt = new Date(Date.now() + 120_000).toISOString();
+      staleEn.profile.gameplay.language = 'en';
+      staleEn.profile.discoveredEnemies = ['wolf'];
+
+      const mergeToEn = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: staleEn },
+      });
+      expect(mergeToEn.statusCode).toBe(200);
+      expect(mergeToEn.json().conflict).toBe(true);
+      expect(mergeToEn.json().save.profile.gameplay.language).toBe('en');
+    });
+  });
 });

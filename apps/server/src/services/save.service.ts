@@ -1,7 +1,12 @@
 import {
+  calculateTotalEarnedStars,
   canUnlockTechNode,
   createDefaultSavePayload,
+  isHeroUnlocked,
+  type AchievementId,
+  type EnemyId,
   type HeroId,
+  type HeroProgress,
   type MapId,
   type SavePayload,
   type SaveSyncResponseDTO,
@@ -42,7 +47,70 @@ function parseIsoTimestamp(iso: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function normalizeIdentity(save: SavePayload, user: AuthenticatedUser): SavePayload {
+function uniqueOrdered<T>(first: readonly T[] | undefined, second?: readonly T[]): T[] {
+  const seen = new Set<T>();
+  const result: T[] = [];
+  for (const item of first ?? []) {
+    if (!seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+  for (const item of second ?? []) {
+    if (!seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+function defaultHeroProgress(heroId: HeroId, totalStarsEarned: number): HeroProgress {
+  return {
+    heroId,
+    unlocked: isHeroUnlocked(heroId, totalStarsEarned),
+    level: 1,
+    xp: 0,
+  };
+}
+
+/**
+ * Normalizes a SavePayload's user identity and backfills any optional Package B+C fields
+ * so legacy DB rows (e.g. 2-hero saves missing `ignis`, `discoveredEnemies`, etc.) upgrade seamlessly.
+ */
+function normalizeSavePayload(save: SavePayload, user: AuthenticatedUser): SavePayload {
+  const normalizedMapProgress = {} as SavePayload['profile']['mapProgress'];
+  for (const mapId of MAP_IDS) {
+    const mp = save.profile.mapProgress[mapId];
+    normalizedMapProgress[mapId] = {
+      ...mp,
+      heroicCleared: Boolean(mp.heroicCleared),
+      ironCleared: Boolean(mp.ironCleared),
+    };
+  }
+
+  const discoveredEnemies = uniqueOrdered<EnemyId>(save.profile.discoveredEnemies);
+  const unlockedAchievements = uniqueOrdered<AchievementId>(save.profile.unlockedAchievements);
+
+  const computedStars = calculateTotalEarnedStars({
+    mapProgress: normalizedMapProgress,
+    unlockedAchievements,
+  });
+  const totalStarsEarned = Math.max(save.profile.totalStarsEarned, computedStars);
+
+  const normalizedHeroProgress = {} as SavePayload['profile']['heroProgress'];
+  const rawHeroProgress = save.profile.heroProgress as Partial<Record<HeroId, HeroProgress>>;
+  for (const heroId of HERO_IDS) {
+    const existing = rawHeroProgress[heroId];
+    normalizedHeroProgress[heroId] = existing
+      ? {
+          ...existing,
+          heroId,
+          unlocked: existing.unlocked || isHeroUnlocked(heroId, totalStarsEarned),
+        }
+      : defaultHeroProgress(heroId, totalStarsEarned);
+  }
+
   return {
     ...save,
     profile: {
@@ -50,27 +118,36 @@ function normalizeIdentity(save: SavePayload, user: AuthenticatedUser): SavePayl
       playerId: user.id,
       username: user.username,
       isGuest: user.isGuest,
+      totalStarsEarned,
+      mapProgress: normalizedMapProgress,
+      heroProgress: normalizedHeroProgress,
+      discoveredEnemies,
+      unlockedAchievements,
+      tutorialCompleted: Boolean(save.profile.tutorialCompleted),
     },
   };
 }
 
 /**
  * Safely merges a stale client save with the newer server save without ever losing
- * higher stars, higher wave progress, higher scores, unlocked maps, or hero XP/levels.
+ * higher stars, higher wave progress, higher scores, unlocked maps, hero XP/levels (incl. Ignis),
+ * Heroic/Iron clears, bestiary discoveries, achievements, or tutorial completion.
  */
 export function mergeSavePayloads(
-  serverSave: SavePayload,
-  clientSave: SavePayload,
+  rawServerSave: SavePayload,
+  rawClientSave: SavePayload,
   user: AuthenticatedUser,
   nowIso: string,
   nextVersion: number,
 ): { merged: SavePayload; changedFromServer: boolean } {
+  const serverSave = normalizeSavePayload(rawServerSave, user);
+  const clientSave = normalizeSavePayload(rawClientSave, user);
+
   const serverTime = parseIsoTimestamp(serverSave.updatedAt);
   const clientTime = parseIsoTimestamp(clientSave.updatedAt);
   const clientIsNewerTimestamp = clientTime > serverTime;
 
   const mergedMapProgress = {} as SavePayload['profile']['mapProgress'];
-  let totalMapStars = 0;
 
   for (const mapId of MAP_IDS) {
     const s = serverSave.profile.mapProgress[mapId];
@@ -89,11 +166,9 @@ export function mergeSavePayloads(
       bestWave: Math.max(s.bestWave, c.bestWave),
       bestLivesLeft: Math.max(s.bestLivesLeft, c.bestLivesLeft),
       playCount: Math.max(s.playCount, c.playCount),
+      heroicCleared: Boolean(s.heroicCleared || c.heroicCleared),
+      ironCleared: Boolean(s.ironCleared || c.ironCleared),
     };
-
-    if (mapId !== 'endless') {
-      totalMapStars += bestStars;
-    }
   }
 
   // Ensure campaign unlock chain stays consistent after merge
@@ -102,6 +177,27 @@ export function mergeSavePayloads(
       mergedMapProgress[nextMap].unlocked = true;
     }
   }
+
+  const mergedDiscoveredEnemies = uniqueOrdered<EnemyId>(
+    serverSave.profile.discoveredEnemies,
+    clientSave.profile.discoveredEnemies,
+  );
+
+  const mergedUnlockedAchievements = uniqueOrdered<AchievementId>(
+    serverSave.profile.unlockedAchievements,
+    clientSave.profile.unlockedAchievements,
+  );
+
+  const computedStars = calculateTotalEarnedStars({
+    mapProgress: mergedMapProgress,
+    unlockedAchievements: mergedUnlockedAchievements,
+  });
+
+  const totalStarsEarned = Math.max(
+    computedStars,
+    serverSave.profile.totalStarsEarned,
+    clientSave.profile.totalStarsEarned,
+  );
 
   const mergedHeroProgress = {} as SavePayload['profile']['heroProgress'];
   for (const heroId of HERO_IDS) {
@@ -118,18 +214,12 @@ export function mergeSavePayloads(
     }
 
     mergedHeroProgress[heroId] = {
-      heroId: heroId as HeroId,
-      unlocked: s.unlocked || c.unlocked,
+      heroId,
+      unlocked: s.unlocked || c.unlocked || isHeroUnlocked(heroId, totalStarsEarned),
       level,
       xp,
     };
   }
-
-  const totalStarsEarned = Math.max(
-    totalMapStars,
-    serverSave.profile.totalStarsEarned,
-    clientSave.profile.totalStarsEarned,
-  );
 
   // Merge tech tree nodes: prioritize newer timestamp's loadout, then merge any valid additional nodes
   const primaryNodes = clientIsNewerTimestamp
@@ -146,6 +236,19 @@ export function mergeSavePayloads(
       mergedTechNodes.push(nodeId);
     }
   }
+
+  const primaryGameplay = clientIsNewerTimestamp
+    ? clientSave.profile.gameplay
+    : serverSave.profile.gameplay;
+  const secondaryGameplay = clientIsNewerTimestamp
+    ? serverSave.profile.gameplay
+    : clientSave.profile.gameplay;
+  const mergedLanguage =
+    (primaryGameplay as { language?: 'en' | 'vi' }).language ??
+    (secondaryGameplay as { language?: 'en' | 'vi' }).language;
+  const mergedGameplay: SavePayload['profile']['gameplay'] = mergedLanguage
+    ? ({ ...primaryGameplay, language: mergedLanguage } as SavePayload['profile']['gameplay'])
+    : primaryGameplay;
 
   const mergedProfile: SavePayload['profile'] = {
     playerId: user.id,
@@ -167,12 +270,16 @@ export function mergeSavePayloads(
     mapProgress: mergedMapProgress,
     heroProgress: mergedHeroProgress,
     audio: clientIsNewerTimestamp ? clientSave.profile.audio : serverSave.profile.audio,
-    gameplay: clientIsNewerTimestamp ? clientSave.profile.gameplay : serverSave.profile.gameplay,
+    gameplay: mergedGameplay,
+    discoveredEnemies: mergedDiscoveredEnemies,
+    unlockedAchievements: mergedUnlockedAchievements,
+    tutorialCompleted: Boolean(
+      serverSave.profile.tutorialCompleted || clientSave.profile.tutorialCompleted,
+    ),
   };
 
-  const normalizedServerProfile = normalizeIdentity(serverSave, user).profile;
   const changedFromServer =
-    JSON.stringify(mergedProfile) !== JSON.stringify(normalizedServerProfile);
+    JSON.stringify(mergedProfile) !== JSON.stringify(serverSave.profile);
 
   const merged: SavePayload = {
     version: changedFromServer ? nextVersion : serverSave.version,
@@ -217,7 +324,7 @@ export class SaveService {
 
     const parsed = JSON.parse(row.payload_json) as SavePayload;
     const normalized: SavePayload = {
-      ...normalizeIdentity(parsed, user),
+      ...normalizeSavePayload(parsed, user),
       version: row.version,
       updatedAt: row.updated_at,
     };
@@ -246,7 +353,7 @@ export class SaveService {
       if (!existing) {
         const nextVersion = Math.max(1, incomingSave.version) + 1;
         const persisted: SavePayload = {
-          ...normalizeIdentity(incomingSave, user),
+          ...normalizeSavePayload(incomingSave, user),
           version: nextVersion,
           updatedAt: nowIso,
         };
@@ -267,7 +374,7 @@ export class SaveService {
       }
 
       const serverSave: SavePayload = {
-        ...normalizeIdentity(JSON.parse(existing.payload_json) as SavePayload, user),
+        ...normalizeSavePayload(JSON.parse(existing.payload_json) as SavePayload, user),
         version: existing.version,
         updatedAt: existing.updated_at,
       };
@@ -311,7 +418,7 @@ export class SaveService {
       // Case 3: Client is up-to-date (incomingSave.version >= existing.version)
       const nextVersion = Math.max(existing.version, incomingSave.version) + 1;
       const persisted: SavePayload = {
-        ...normalizeIdentity(incomingSave, user),
+        ...normalizeSavePayload(incomingSave, user),
         version: nextVersion,
         updatedAt: nowIso,
       };

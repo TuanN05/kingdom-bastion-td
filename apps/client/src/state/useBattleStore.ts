@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type {
   BattleEndedEvent,
   BattleSnapshot,
+  EnemyId,
   SelectedTowerSnapshot,
   SubmitRunRequestDTO,
   SubmitRunResponseDTO,
@@ -32,13 +33,17 @@ interface BattleStoreState {
   selectedTowerPos: ScreenPoint | null;
 
   waveBanner: WaveBannerState | null;
+  newEnemyCard: EnemyId | null;
+  landmarkToast: string | null;
+  tutorialStep: 0 | 1 | 2 | null;
+
   battleResult: BattleEndedEvent | null;
   runSummary: SubmitRunRequestDTO | null;
   submitResult: SubmitRunResponseDTO | null;
   runQueuedOffline: boolean;
   submittingRun: boolean;
 
-  resetBattleUi: (initialSpeed?: 1 | 2 | 3) => void;
+  resetBattleUi: (initialSpeed?: 1 | 2 | 3, showTutorial?: boolean) => void;
   syncFromEngine: (engine: GameEngine) => void;
   setSpeedUi: (speed: 1 | 2 | 3) => void;
   setInteractionModeUi: (mode: InteractionMode) => void;
@@ -46,6 +51,9 @@ interface BattleStoreState {
   selectTower: (tower: SelectedTowerSnapshot, pos: ScreenPoint) => void;
   clearSelection: () => void;
   setWaveBanner: (banner: WaveBannerState | null) => void;
+  setNewEnemyCard: (enemyId: EnemyId | null) => void;
+  setLandmarkToast: (message: string | null) => void;
+  setTutorialStep: (step: 0 | 1 | 2 | null) => void;
   setBattleEnded: (result: BattleEndedEvent, summary: SubmitRunRequestDTO) => void;
   setRunSubmissionState: (state: {
     submittingRun?: boolean;
@@ -67,13 +75,17 @@ export const useBattleStore = create<BattleStoreState>((set, get) => ({
   selectedTowerPos: null,
 
   waveBanner: null,
+  newEnemyCard: null,
+  landmarkToast: null,
+  tutorialStep: null,
+
   battleResult: null,
   runSummary: null,
   submitResult: null,
   runQueuedOffline: false,
   submittingRun: false,
 
-  resetBattleUi: (initialSpeed = 1) =>
+  resetBattleUi: (initialSpeed = 1, showTutorial = false) =>
     set({
       snapshot: null,
       speed: initialSpeed,
@@ -84,6 +96,9 @@ export const useBattleStore = create<BattleStoreState>((set, get) => ({
       selectedTower: null,
       selectedTowerPos: null,
       waveBanner: null,
+      newEnemyCard: null,
+      landmarkToast: null,
+      tutorialStep: showTutorial ? 0 : null,
       battleResult: null,
       runSummary: null,
       submitResult: null,
@@ -150,6 +165,9 @@ export const useBattleStore = create<BattleStoreState>((set, get) => ({
     }),
 
   setWaveBanner: (banner) => set({ waveBanner: banner }),
+  setNewEnemyCard: (enemyId) => set({ newEnemyCard: enemyId }),
+  setLandmarkToast: (message) => set({ landmarkToast: message }),
+  setTutorialStep: (step) => set({ tutorialStep: step }),
 
   setBattleEnded: (result, summary) =>
     set({
@@ -161,6 +179,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => ({
       selectedTower: null,
       selectedTowerPos: null,
       interactionMode: 'default',
+      tutorialStep: null,
     }),
 
   setRunSubmissionState: (partial) => set(partial),

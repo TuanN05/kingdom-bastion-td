@@ -79,6 +79,8 @@ export function castSpellAction(
         slotOffsetY: offset.y,
         ttl: spec.duration,
         selfHealTimer: 0,
+        holyRallyBuffed: false,
+        holyRallyEmitCooldown: 0,
         outOfCombatTimer: 0,
         dead: false,
       });

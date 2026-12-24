@@ -8,6 +8,7 @@ import {
   type Vec2,
 } from '@kingdom-bastion/shared';
 import type { RenderState } from '../../engine';
+import { subscribeLanguage, tStatic } from '../../../i18n';
 import { BIOME_PALETTES, type BattleSceneBridge } from '../types';
 import { CameraInputController } from '../input/CameraInputController';
 import { AmbientWeather } from '../vfx/AmbientWeather';
@@ -17,6 +18,7 @@ import {
   BuildSlotViewManager,
   EnemyViewManager,
   HeroView,
+  LandmarkView,
   ProjectileViewManager,
   TowerViewManager,
   drawDashedCircle,
@@ -61,6 +63,7 @@ export class BattleScene extends Phaser.Scene {
   private enemyViews!: EnemyViewManager;
   private allyViews!: AllyViewManager;
   private heroView!: HeroView;
+  private landmarkView!: LandmarkView;
   private projectileViews!: ProjectileViewManager;
 
   private pathDecorGraphics!: Phaser.GameObjects.Graphics;
@@ -72,11 +75,14 @@ export class BattleScene extends Phaser.Scene {
   private portals: PortalVisual[] = [];
   private gates: GateVisual[] = [];
   private unsubscribeEngine: (() => void) | null = null;
+  private unsubscribeLanguage: (() => void) | null = null;
 
   private lastRenderState: RenderState | null = null;
   private pointerWorld: Vec2 = { x: LOGICAL_WIDTH / 2, y: LOGICAL_HEIGHT / 2 };
   private hoveredSlotId: string | null = null;
   private visualTime = 0;
+  private lastHeroCalloutAt = -10;
+  private lastTowerCalloutAt = -10;
 
   constructor(bridge: BattleSceneBridge) {
     super({ key: BATTLE_SCENE_KEY });
@@ -122,6 +128,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyViews = new EnemyViewManager(this, this.vfx);
     this.allyViews = new AllyViewManager(this, this.vfx);
     this.heroView = new HeroView(this, this.vfx);
+    this.landmarkView = new LandmarkView(this);
     this.projectileViews = new ProjectileViewManager(this, this.vfx);
 
     // Camera + PC/Touch input
@@ -143,6 +150,11 @@ export class BattleScene extends Phaser.Scene {
     // Subscribe to engine events for instant visual/VFX feedback
     this.unsubscribeEngine = this.bridge.engine.subscribe((event) => {
       this.handleEngineEvent(event);
+    });
+
+    // Live mid-battle language updates (EN <-> VI) refresh persistent on-map labels immediately
+    this.unsubscribeLanguage = subscribeLanguage(() => {
+      this.landmarkView?.refreshLanguage();
     });
 
     // Initial frame sync
@@ -193,6 +205,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyViews.sync(state.enemies, state.elapsedTime, dt);
     this.allyViews.sync(state.allies, state.elapsedTime);
     this.heroView.sync(state.hero, state.elapsedTime, dt);
+    this.landmarkView.sync(state.landmark ?? null, this.visualTime);
     this.projectileViews.sync(state.projectiles);
     this.vfx.syncGroundZones(state.groundZones, state.elapsedTime);
 
@@ -215,8 +228,17 @@ export class BattleScene extends Phaser.Scene {
     // 1. Hero hit check
     if (!state.hero.isDead) {
       const heroDist = Math.hypot(worldX - state.hero.x, worldY - state.hero.y);
-      if (heroDist <= 34) {
+      if (heroDist <= 38) {
         this.bridge.callbacks.onHeroClick();
+        return;
+      }
+    }
+
+    // 1b. Interactive Map Landmark hit check
+    if (state.landmark) {
+      const lmDist = Math.hypot(worldX - state.landmark.x, worldY - state.landmark.y);
+      if (lmDist <= 48) {
+        this.bridge.callbacks.onLandmarkClick?.();
         return;
       }
     }
@@ -293,6 +315,14 @@ export class BattleScene extends Phaser.Scene {
       case 'TOWER_UPGRADED':
         this.towerViews.triggerUpgrade(event.instanceId);
         this.vfx.spawnUpgradeBeam(event.position.x, event.position.y);
+        if (event.toTowerId.includes('_4') && this.visualTime - this.lastTowerCalloutAt >= 4) {
+          this.lastTowerCalloutAt = this.visualTime;
+          const key = `vfx.t4Upgrade.${event.toTowerId}`;
+          const line = tStatic(key);
+          if (line && line !== key) {
+            this.vfx.spawnBattleCallout(event.position.x, event.position.y, line, '#fde68a');
+          }
+        }
         break;
       case 'TOWER_SOLD':
         this.vfx.spawnSellBurst(event.position.x, event.position.y, event.refund);
@@ -444,12 +474,46 @@ export class BattleScene extends Phaser.Scene {
           this.vfx.spawnReinforcementsVfx(event.target.x, event.target.y, event.radius);
         }
         break;
-      case 'HERO_MOVED':
+      case 'HERO_MOVED': {
         this.heroView.setMoveBeacon(event.target);
-        this.vfx.spawnMoveMarker(event.target.x, event.target.y, 0xfbbf24);
+        const heroAccent =
+          event.heroId === 'ignis'
+            ? 0xf97316
+            : event.heroId === 'lyra'
+              ? 0x38bdf8
+              : 0xfbbf24;
+        this.vfx.spawnMoveMarker(event.target.x, event.target.y, heroAccent);
+        if (this.visualTime - this.lastHeroCalloutAt >= 4.2) {
+          this.lastHeroCalloutAt = this.visualTime;
+          const heroPos = this.lastRenderState?.hero ?? event.target;
+          const line = tStatic(`vfx.heroMove.${event.heroId}`);
+          const txtColor =
+            event.heroId === 'ignis'
+              ? '#fdba74'
+              : event.heroId === 'lyra'
+                ? '#bae6fd'
+                : '#fef08a';
+          this.vfx.spawnBattleCallout(heroPos.x, heroPos.y, line, txtColor);
+        }
         break;
+      }
       case 'HERO_RESPAWNED':
         this.heroView.triggerRespawn();
+        break;
+      case 'SYNERGY_TRIGGERED':
+        this.vfx.spawnSynergyVfx(event.synergy, event.position.x, event.position.y);
+        break;
+      case 'LANDMARK_ACTIVATED':
+        this.vfx.spawnLandmarkVfx(event.kind, event.position, event.targetPos, event.radius);
+        break;
+      case 'KILL_STREAK':
+        this.vfx.spawnKillStreakVfx(
+          event.count,
+          event.label,
+          event.bonusGold,
+          event.position.x,
+          event.position.y,
+        );
         break;
       default:
         break;
@@ -816,6 +880,19 @@ export class BattleScene extends Phaser.Scene {
       this.overlayGraphics.lineStyle(2.5, color, 0.95);
       this.overlayGraphics.strokeCircle(px, py, 24);
       this.drawCrosshair(px, py, 10, color);
+    } else if (mode === 'cast_hero_ult') {
+      const isIgnis = state.hero.heroId === 'ignis';
+      const isLyra = state.hero.heroId === 'lyra';
+      const r = previewRadius > 0 ? previewRadius : isIgnis ? 135 : 110;
+      const primary = isIgnis ? 0xf97316 : isLyra ? 0x38bdf8 : 0xfbbf24;
+      const accent = isIgnis ? 0xfef08a : isLyra ? 0xe0f2fe : 0xfef9c3;
+
+      this.overlayGraphics.fillStyle(primary, 0.18 + 0.06 * pulse);
+      this.overlayGraphics.fillCircle(px, py, r);
+      this.overlayGraphics.lineStyle(3, primary, 0.92);
+      this.overlayGraphics.strokeCircle(px, py, r);
+      drawDashedCircle(this.overlayGraphics, px, py, r * 0.62, accent, 0.85, 2, 10, 8);
+      this.drawCrosshair(px, py, 16, accent);
     } else if (mode === 'move_hero') {
       if (!state.hero.isDead) {
         drawDashedLine(
@@ -866,12 +943,17 @@ export class BattleScene extends Phaser.Scene {
       this.unsubscribeEngine();
       this.unsubscribeEngine = null;
     }
+    if (this.unsubscribeLanguage) {
+      this.unsubscribeLanguage();
+      this.unsubscribeLanguage = null;
+    }
     this.cameraInput?.destroy();
     this.slotViews?.destroy();
     this.towerViews?.destroy();
     this.enemyViews?.destroy();
     this.allyViews?.destroy();
     this.heroView?.destroy();
+    this.landmarkView?.destroy();
     this.projectileViews?.destroy();
     this.weather?.destroy();
     this.vfx?.destroy();

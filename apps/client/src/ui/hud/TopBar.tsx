@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   FastForward,
+  Flame,
   Heart,
   Pause,
   Play,
@@ -10,6 +11,7 @@ import {
   Coins,
 } from 'lucide-react';
 import type { BattleSnapshot } from '@kingdom-bastion/shared';
+import { useI18n } from '../../i18n';
 import { haptics } from '../../platform';
 import { AssetIcon } from '../components';
 
@@ -30,9 +32,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   onCycleSpeed,
   onOpenSettings,
 }) => {
+  const { t } = useI18n();
+
   const waveText = snapshot.isEndless
-    ? `Wave ${snapshot.currentWave} ∞`
-    : `Wave ${snapshot.currentWave} / ${snapshot.totalWaves}`;
+    ? `${t('hud.waveEndless', { current: snapshot.currentWave })} ∞`
+    : t('hud.waveProgress', {
+        current: snapshot.currentWave,
+        total: snapshot.totalWaves,
+      });
 
   const livesLow = snapshot.lives <= 5;
   const displayedGold = Math.floor(snapshot.gold);
@@ -46,7 +53,6 @@ export const TopBar: React.FC<TopBarProps> = ({
       if (popTimerRef.current !== null) {
         window.clearTimeout(popTimerRef.current);
       }
-      // Restart CSS animation on next frame without remounting the coin image
       const raf = window.requestAnimationFrame(() => {
         setGoldPopping(true);
         popTimerRef.current = window.setTimeout(() => {
@@ -69,6 +75,13 @@ export const TopBar: React.FC<TopBarProps> = ({
     };
   }, []);
 
+  const modeLabel =
+    snapshot.mode === 'heroic'
+      ? t('worldMap.mode.heroic')
+      : snapshot.mode === 'iron'
+        ? t('worldMap.mode.iron')
+        : '';
+
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 safe-top safe-left safe-right">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-2 py-1 sm:px-3 sm:py-1.5">
@@ -82,7 +95,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <AssetIcon
               src="/assets/icons/gold.png"
-              alt="Gold"
+              alt={t('hud.gold')}
               className="h-4 w-4 sm:h-5 sm:w-5 object-contain"
               fallback={<Coins className="h-4 w-4 text-amber-400" />}
             />
@@ -99,7 +112,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <AssetIcon
               src="/assets/icons/heart.png"
-              alt="Lives"
+              alt={t('hud.lives')}
               className="h-4 w-4 sm:h-5 sm:w-5 object-contain"
               fallback={<Heart className="h-4 w-4 text-red-400 fill-red-500" />}
             />
@@ -120,13 +133,36 @@ export const TopBar: React.FC<TopBarProps> = ({
             </span>
           </div>
 
-          {/* Score (hidden on ultra-narrow widths if needed, visible on 844px landscape!) */}
+          {/* Score */}
           <div className="kb-hud-pill hidden sm:flex items-center gap-1.5 rounded-xl px-2.5 py-1.5">
             <Trophy className="h-4 w-4 text-amber-400 shrink-0" />
             <span className="font-mono text-xs font-bold text-amber-200 sm:text-sm">
               {snapshot.score.toLocaleString()}
             </span>
           </div>
+
+          {/* Fiery Kill-Streak Pill when >= 5 */}
+          {snapshot.killStreak >= 5 && (
+            <div className="animate-kb-pop flex items-center gap-1 rounded-xl border border-orange-400/80 bg-gradient-to-r from-orange-950/90 via-red-950/90 to-amber-950/90 px-2.5 py-1.5 shadow-[0_0_12px_rgba(249,115,22,0.45)]">
+              <Flame className="h-4 w-4 text-orange-400 fill-amber-400 shrink-0" />
+              <span className="font-mono text-xs font-black text-amber-200 sm:text-sm">
+                {t('hud.streak', { count: snapshot.killStreak })}
+              </span>
+            </div>
+          )}
+
+          {/* Challenge Mode Pill (Heroic / Iron) */}
+          {snapshot.mode !== 'campaign' && (
+            <div
+              className={`hidden md:flex items-center rounded-xl border px-2 py-1 text-[10px] font-black uppercase tracking-wider ${
+                snapshot.mode === 'heroic'
+                  ? 'border-emerald-400/65 bg-emerald-950/80 text-emerald-200'
+                  : 'border-sky-400/65 bg-sky-950/80 text-sky-200'
+              }`}
+            >
+              {modeLabel}
+            </div>
+          )}
         </div>
 
         {/* Center Title (Desktop / Wide only) */}
@@ -149,11 +185,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 ? 'border-amber-400 bg-amber-900/60 text-amber-200'
                 : 'text-amber-100'
             }`}
-            title="Toggle Game Speed (1x / 2x / 3x)"
-            aria-label={`Game speed ${speed}x`}
+            title={t('hud.speed', { speed })}
+            aria-label={t('hud.speed', { speed })}
           >
             <FastForward className="h-3.5 w-3.5 text-amber-400" />
-            <span>{speed}x</span>
+            <span>{t('hud.speed', { speed })}</span>
           </button>
 
           <button
@@ -167,8 +203,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 ? 'border-amber-400 bg-amber-500/30 text-amber-200'
                 : 'text-amber-100'
             }`}
-            title="Pause / Resume (Space)"
-            aria-label={snapshot.paused ? 'Resume battle' : 'Pause battle'}
+            title={snapshot.paused ? t('hud.resume') : t('hud.pause')}
+            aria-label={snapshot.paused ? t('hud.resume') : t('hud.pause')}
           >
             {snapshot.paused ? (
               <Play className="h-5 w-5 fill-amber-300 text-amber-300" />
@@ -184,8 +220,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               onOpenSettings();
             }}
             className="kb-hud-pill flex h-11 w-11 items-center justify-center rounded-xl text-amber-100 transition hover:border-amber-400"
-            title="Settings & Retreat"
-            aria-label="Open battle settings"
+            title={t('hud.settings')}
+            aria-label={t('hud.settings')}
           >
             <Settings className="h-5 w-5 text-amber-200" />
           </button>

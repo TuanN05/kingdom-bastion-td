@@ -1,6 +1,8 @@
 import type { DamageType } from './tower.js';
 
-export type HeroId = 'sir_roland' | 'lyra';
+export type HeroId = 'sir_roland' | 'lyra' | 'ignis';
+
+export type HeroSkillTargeting = 'self' | 'ground';
 
 export interface HeroLevelStats {
   level: number;
@@ -22,6 +24,8 @@ export interface HeroSkillSpec {
   healAmount?: number;
   slowFactor?: number;
   slowDuration?: number;
+  burnDps?: number;
+  burnDuration?: number;
 }
 
 export interface HeroDefinition {
@@ -43,14 +47,23 @@ export interface HeroDefinition {
   respawnTime: number;
   /** Passive HP regen per second when out of combat */
   outOfCombatRegen: number;
+  /** Total earned stars required to unlock this hero (0 = unlocked by default) */
+  unlockStars?: number;
+  /** Targeting behavior for the hero's active ultimate skill */
+  skillTargeting: HeroSkillTargeting;
+  /** Optional AOE splash radius for basic attacks (e.g. Ignis fireballs) */
+  splashRadius?: number;
+  /** Optional burn DOT applied on basic attacks */
+  basicBurnDps?: number;
+  basicBurnDuration?: number;
   /** Sprite key in manifest.json */
   assetKey: `hero.${HeroId}`;
   /** Optional projectile key for ranged hero */
-  projectileKey: 'proj.magic_bolt' | 'proj.arrow' | null;
+  projectileKey: 'proj.magic_bolt' | 'proj.arrow' | 'proj.meteor' | null;
   /** Max level supported */
   maxLevel: 10;
   /** Exact per-level stats for levels 1..10 */
   levels: HeroLevelStats[];
-  /** Signature active/auto skill */
+  /** Signature active/ultimate skill */
   skill: HeroSkillSpec;
 }

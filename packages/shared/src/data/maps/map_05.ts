@@ -15,6 +15,21 @@ export const MAP_05: MapDefinition = {
   startingLives: 20,
   heroSpawn: { x: 960, y: 360 },
   unlockAfter: 'map_04',
+  worldMapPos: { x: 86, y: 60 },
+  ironAllowedTowers: ['mage', 'artillery'],
+  landmark: {
+    id: 'lm_map_05_royal_ballista',
+    kind: 'royal_ballista',
+    name: 'Royal Siege Ballista',
+    description: 'Fires a giant armor-piercing bolt across the central lane, dealing 380 damage to every foe in its path.',
+    x: 790,
+    y: 360,
+    targetPos: { x: 1120, y: 360 },
+    radius: 90,
+    cost: 60,
+    cooldown: 24,
+    duration: 1.2,
+  },
   paths: [
     {
       id: 'west_gate',

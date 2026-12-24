@@ -280,7 +280,40 @@ export class AudioManager {
           this.playSfx(event.isCrit ? 'sfx.crit' : 'sfx.sword');
           break;
         case 'HERO_SKILL_USED':
-          this.playSfx(event.heroId === 'lyra' ? 'sfx.magic' : 'sfx.reinforcements');
+          this.playSfx(
+            event.heroId === 'ignis'
+              ? 'sfx.meteor'
+              : event.heroId === 'lyra'
+                ? 'sfx.magic'
+                : 'sfx.reinforcements',
+          );
+          break;
+        case 'SYNERGY_TRIGGERED':
+          this.playSfx(
+            event.synergy === 'shatter'
+              ? 'sfx.crit'
+              : event.synergy === 'superconduct'
+                ? 'sfx.lightning'
+                : event.synergy === 'inferno'
+                  ? 'sfx.meteor'
+                  : 'sfx.upgrade',
+          );
+          break;
+        case 'LANDMARK_ACTIVATED':
+          this.playSfx(
+            event.kind === 'scout_windmill'
+              ? 'sfx.reinforcements'
+              : event.kind === 'bog_snare'
+                ? 'sfx.magic'
+                : event.kind === 'magma_geyser'
+                  ? 'sfx.meteor'
+                  : 'sfx.cannon',
+          );
+          break;
+        case 'KILL_STREAK':
+          this.playSfx(
+            this.manifest['sfx.coin_collect'] ? 'sfx.coin_collect' : 'sfx.upgrade',
+          );
           break;
         case 'BOSS_ABILITY':
           this.playSfx(

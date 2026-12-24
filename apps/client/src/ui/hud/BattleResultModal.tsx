@@ -17,6 +17,7 @@ import type {
   MapId,
   SubmitRunResponseDTO,
 } from '@kingdom-bastion/shared';
+import { useI18n } from '../../i18n';
 import { haptics } from '../../platform';
 import { StarRating, SyncBadge } from '../components';
 
@@ -47,6 +48,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
   onOpenTechTree,
   onBackToMap,
 }) => {
+  const { t } = useI18n();
   const mins = Math.floor(result.durationSeconds / 60);
   const secs = Math.floor(result.durationSeconds % 60);
 
@@ -62,14 +64,17 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
                 : 'text-red-400'
             }`}
           >
-            {result.victory ? 'Victory!' : isEndless ? 'Siege Ended' : 'Bastion Fallen'}
+            {result.victory
+              ? t('result.victory')
+              : isEndless
+                ? t('result.siegeEnded')
+                : t('result.defeat')}
           </div>
           <p className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-amber-200/75">
             {mapName}
           </p>
         </div>
 
-        {/* Animated Star Rating */}
         {!isEndless && (
           <div className="my-3 flex justify-center">
             <StarRating stars={result.stars} size="lg" animated />
@@ -81,7 +86,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           <div className="rounded-xl border border-amber-500/20 bg-black/35 p-2.5">
             <div className="flex items-center gap-1 text-[10px] text-amber-200/65">
               <Trophy className="h-3 w-3 text-amber-400" />
-              Score
+              {t('result.score')}
             </div>
             <div className="mt-0.5 font-mono text-sm font-extrabold text-amber-200">
               {result.score.toLocaleString()}
@@ -90,7 +95,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           <div className="rounded-xl border border-amber-500/20 bg-black/35 p-2.5">
             <div className="flex items-center gap-1 text-[10px] text-amber-200/65">
               <Swords className="h-3 w-3 text-sky-400" />
-              Waves
+              {t('result.waves')}
             </div>
             <div className="mt-0.5 font-mono text-sm font-extrabold text-sky-200">
               {result.wavesCleared}
@@ -99,7 +104,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           <div className="rounded-xl border border-amber-500/20 bg-black/35 p-2.5">
             <div className="flex items-center gap-1 text-[10px] text-amber-200/65">
               <Heart className="h-3 w-3 text-rose-400" />
-              Lives Left
+              {t('result.livesLeft')}
             </div>
             <div className="mt-0.5 font-mono text-sm font-extrabold text-rose-200">
               {result.livesRemaining}
@@ -108,7 +113,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           <div className="rounded-xl border border-amber-500/20 bg-black/35 p-2.5">
             <div className="flex items-center gap-1 text-[10px] text-amber-200/65">
               <Skull className="h-3 w-3 text-red-400" />
-              Slain
+              {t('result.slain')}
             </div>
             <div className="mt-0.5 font-mono text-sm font-extrabold text-amber-100">
               {result.enemiesDefeated}
@@ -117,7 +122,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           <div className="rounded-xl border border-amber-500/20 bg-black/35 p-2.5">
             <div className="flex items-center gap-1 text-[10px] text-amber-200/65">
               <Coins className="h-3 w-3 text-amber-400" />
-              Gold Earned
+              {t('result.goldEarned')}
             </div>
             <div className="mt-0.5 font-mono text-sm font-extrabold text-amber-300">
               {result.goldEarned}
@@ -126,7 +131,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           <div className="rounded-xl border border-amber-500/20 bg-black/35 p-2.5">
             <div className="flex items-center gap-1 text-[10px] text-amber-200/65">
               <Award className="h-3 w-3 text-emerald-400" />
-              Duration
+              {t('result.duration')}
             </div>
             <div className="mt-0.5 font-mono text-sm font-extrabold text-emerald-200">
               {mins}:{secs.toString().padStart(2, '0')}
@@ -140,16 +145,18 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           {submittingRun ? (
             <span className="flex items-center gap-1.5 text-amber-300">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Recording score...
+              {t('result.recordingScore')}
             </span>
           ) : submitResult?.accepted ? (
             <span className="font-bold text-emerald-300">
-              {submitResult.rank ? `Leaderboard Rank #${submitResult.rank}` : 'Score Recorded!'}
+              {submitResult.rank
+                ? t('result.rankAchieved', { rank: submitResult.rank })
+                : t('result.scoreRecorded')}
             </span>
           ) : runQueuedOffline ? (
-            <span className="text-amber-300/90">Queued for upload when online</span>
+            <span className="text-amber-300/90">{t('result.queuedOffline')}</span>
           ) : (
-            <span className="text-stone-400">Saved locally</span>
+            <span className="text-stone-400">{t('result.savedLocally')}</span>
           )}
         </div>
 
@@ -164,7 +171,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
               }}
               className="kb-btn-gold col-span-2 flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold uppercase tracking-wide"
             >
-              Next Stage
+              {t('result.nextStage')}
               <ArrowRight className="h-4 w-4" />
             </button>
           ) : null}
@@ -180,7 +187,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
             } flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold uppercase`}
           >
             <RotateCcw className="h-4 w-4" />
-            Replay
+            {t('result.replay')}
           </button>
 
           <button
@@ -192,7 +199,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
             className="kb-btn-stone flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold uppercase text-amber-200"
           >
             <Sparkles className="h-4 w-4 text-amber-400" />
-            Tech Tree
+            {t('result.techTree')}
           </button>
 
           <button
@@ -204,7 +211,7 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
             className="kb-btn-stone col-span-2 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold uppercase text-amber-100/90"
           >
             <Map className="h-4 w-4 text-amber-400" />
-            World Map
+            {t('result.worldMap')}
           </button>
         </div>
       </div>

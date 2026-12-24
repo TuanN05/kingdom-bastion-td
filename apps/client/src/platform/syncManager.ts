@@ -1,7 +1,11 @@
 import {
   calculateSpentStars,
+  calculateTotalEarnedStars,
+  isHeroUnlocked,
   MAP_LIST,
   SAVE_SCHEMA_VERSION,
+  type AchievementId,
+  type EnemyId,
   type HeroId,
   type MapId,
   type RemoteConfigDTO,
@@ -39,7 +43,6 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
   const secondary = primary === local ? remote : local;
 
   const mergedMapProgress = { ...primary.profile.mapProgress };
-  let recalculatedStars = 0;
 
   for (const mapDef of MAP_LIST) {
     const id: MapId = mapDef.id;
@@ -58,11 +61,9 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
       bestWave: Math.max(a?.bestWave ?? 0, b?.bestWave ?? 0),
       bestLivesLeft: Math.max(a?.bestLivesLeft ?? 0, b?.bestLivesLeft ?? 0),
       playCount: Math.max(a?.playCount ?? 0, b?.playCount ?? 0),
+      heroicCleared: Boolean(a?.heroicCleared || b?.heroicCleared),
+      ironCleared: Boolean(a?.ironCleared || b?.ironCleared),
     };
-
-    if (!mapDef.isEndless) {
-      recalculatedStars += bestStars;
-    }
   }
 
   // Ensure sequential campaign unlocks stay consistent with completed maps
@@ -72,24 +73,45 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
     }
   }
 
-  const heroIds: HeroId[] = ['sir_roland', 'lyra'];
-  const mergedHeroProgress = { ...primary.profile.heroProgress };
-  for (const heroId of heroIds) {
-    const a = local.profile.heroProgress[heroId];
-    const b = remote.profile.heroProgress[heroId];
-    mergedHeroProgress[heroId] = {
-      heroId,
-      unlocked: Boolean(a?.unlocked || b?.unlocked || true),
-      level: Math.max(a?.level ?? 1, b?.level ?? 1),
-      xp: Math.max(a?.xp ?? 0, b?.xp ?? 0),
-    };
-  }
+  const discoveredEnemies = Array.from(
+    new Set<EnemyId>([
+      ...(local.profile.discoveredEnemies ?? []),
+      ...(remote.profile.discoveredEnemies ?? []),
+    ]),
+  );
+
+  const unlockedAchievements = Array.from(
+    new Set<AchievementId>([
+      ...(local.profile.unlockedAchievements ?? []),
+      ...(remote.profile.unlockedAchievements ?? []),
+    ]),
+  );
+
+  const recalculatedStars = calculateTotalEarnedStars({
+    mapProgress: mergedMapProgress,
+    unlockedAchievements,
+  });
 
   const totalStarsEarned = Math.max(
     recalculatedStars,
     local.profile.totalStarsEarned,
     remote.profile.totalStarsEarned,
   );
+
+  const heroIds: HeroId[] = ['sir_roland', 'lyra', 'ignis'];
+  const mergedHeroProgress = { ...primary.profile.heroProgress };
+  for (const heroId of heroIds) {
+    const a = local.profile.heroProgress[heroId];
+    const b = remote.profile.heroProgress[heroId];
+    mergedHeroProgress[heroId] = {
+      heroId,
+      unlocked: Boolean(
+        a?.unlocked || b?.unlocked || isHeroUnlocked(heroId, totalStarsEarned),
+      ),
+      level: Math.max(a?.level ?? 1, b?.level ?? 1),
+      xp: Math.max(a?.xp ?? 0, b?.xp ?? 0),
+    };
+  }
 
   // Validate tech nodes against totalStarsEarned
   let unlockedTechNodes = [...primary.profile.unlockedTechNodes];
@@ -122,7 +144,18 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
       mapProgress: mergedMapProgress,
       heroProgress: mergedHeroProgress,
       audio: primary.profile.audio,
-      gameplay: primary.profile.gameplay,
+      gameplay: {
+        ...primary.profile.gameplay,
+        language:
+          primary.profile.gameplay.language ??
+          secondary.profile.gameplay.language ??
+          'en',
+      },
+      discoveredEnemies,
+      unlockedAchievements,
+      tutorialCompleted: Boolean(
+        local.profile.tutorialCompleted || remote.profile.tutorialCompleted,
+      ),
     },
   };
 }

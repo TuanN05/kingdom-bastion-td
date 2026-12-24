@@ -195,7 +195,10 @@ export class LeaderboardService {
     run: SubmitRunRequestDTO,
     difficulty: Difficulty = 'normal',
   ): SubmitRunResult {
-    const validation = validateSubmittedRun(run);
+    const validation = validateSubmittedRun({
+      ...run,
+      mode: run.mode ?? 'campaign',
+    });
     if (!validation.valid) {
       const reason = validation.reason ?? 'Run failed anti-cheat validation';
       throw new AppHttpError(422, 'RUN_VALIDATION_FAILED', reason, {

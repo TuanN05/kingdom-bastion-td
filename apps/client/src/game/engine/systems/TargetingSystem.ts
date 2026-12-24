@@ -9,6 +9,15 @@ export function getEffectiveTowerRange(ctx: SimContext, tower: SimTower): number
   if (def.baseType === 'archer' && ctx.techMods.archerRangePct > 0) {
     range *= 1 + ctx.techMods.archerRangePct;
   }
+  // Scout Windmill landmark buff: +18% range for towers within 260px while active
+  if (
+    ctx.landmark &&
+    ctx.landmark.def.kind === 'scout_windmill' &&
+    ctx.landmark.activeRemaining > 0 &&
+    distanceSq(tower.x, tower.y, ctx.landmark.def.x, ctx.landmark.def.y) <= 260 * 260
+  ) {
+    range *= 1.18;
+  }
   return Math.round(range);
 }
 

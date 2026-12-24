@@ -8,7 +8,9 @@ import type { HeroId, Vec2 } from '@kingdom-bastion/shared';
 import type { SimContext, SimEnemy, SimHero } from '../entities/types.js';
 import { clamp, distance, distanceSq } from '../math.js';
 import { applyDamageToEnemy, releaseEnemyEngagement } from './EconomySystem.js';
-import { applySlow } from './StatusEffectSystem.js';
+import { teleportEnemyBack } from './MovementSystem.js';
+import { applyBurn, applySlow, applyStun } from './StatusEffectSystem.js';
+import { triggerPostHitSynergies } from './SynergySystem.js';
 import { selectTarget } from './TargetingSystem.js';
 
 export function createInitialHero(
@@ -40,6 +42,9 @@ export function createInitialHero(
     canHitAir: def.canHitAir,
     combatStyle: def.combatStyle,
     damageType: def.damageType,
+    splashRadius: def.splashRadius ?? 0,
+    basicBurnDps: def.basicBurnDps ?? 0,
+    basicBurnDuration: def.basicBurnDuration ?? 0,
     level: 1,
     xp: 0,
     nextLevelXp: lvl2 ? lvl2.xpRequired : 0,
@@ -87,6 +92,168 @@ export function commandMoveHero(ctx: SimContext, pos: Vec2): boolean {
   return true;
 }
 
+function findNearestLivingEnemyPos(ctx: SimContext, x: number, y: number): Vec2 {
+  let best: SimEnemy | null = null;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (const enemy of ctx.enemies) {
+    if (enemy.dead || enemy.leaked) continue;
+    const dSq = distanceSq(x, y, enemy.x, enemy.y);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = enemy;
+    }
+  }
+  return best ? { x: best.x, y: best.y } : { x, y };
+}
+
+export function castHeroUltimateAction(ctx: SimContext, targetPos?: Vec2): boolean {
+  if (ctx.battleEnded || ctx.paused) return false;
+  const hero = ctx.hero;
+  if (hero.isDead || hero.skillCooldownRemaining > 0) return false;
+
+  const def = HEROES[hero.heroId];
+  const skill = def.skill;
+
+  hero.skillCooldownRemaining = hero.skillCooldownTotal;
+  hero.attackingTimer = 0.4;
+  hero.outOfCombatTimer = 0;
+
+  let center: Vec2;
+  if (def.skillTargeting === 'self') {
+    center = { x: hero.x, y: hero.y };
+  } else if (targetPos) {
+    center = {
+      x: clamp(targetPos.x, 24, LOGICAL_WIDTH - 24),
+      y: clamp(targetPos.y, 24, LOGICAL_HEIGHT - 24),
+    };
+  } else {
+    center = findNearestLivingEnemyPos(ctx, hero.x, hero.y);
+  }
+
+  if (Math.abs(center.x - hero.x) > 2) {
+    hero.facingRight = center.x >= hero.x;
+  }
+
+  const skillRadiusSq = skill.radius * skill.radius;
+  const ultDamage = Math.round(hero.damage * skill.damageMultiplier);
+
+  ctx.events.emit({
+    type: 'HERO_SKILL_USED',
+    heroId: hero.heroId,
+    skillName: skill.name,
+    position: { x: center.x, y: center.y },
+    radius: skill.radius,
+  });
+
+  if (hero.heroId === 'sir_roland') {
+    // Bastion Slam: AoE damage + 2.5s stun + 40px knockback + slow + self-heal
+    for (const enemy of ctx.enemies) {
+      if (enemy.dead || enemy.leaked || enemy.isFlying) continue;
+      if (distanceSq(center.x, center.y, enemy.x, enemy.y) <= skillRadiusSq) {
+        const wasBurning = enemy.burnRemaining > 0 && enemy.burnDps > 0;
+        const burnDps = enemy.burnDps;
+        const burnRem = enemy.burnRemaining;
+
+        const dealt = applyDamageToEnemy(ctx, enemy, {
+          sourceId: `hero_ult:${hero.heroId}`,
+          baseDamage: ultDamage,
+          damageType: hero.damageType,
+        });
+
+        triggerPostHitSynergies({
+          ctx,
+          enemy,
+          hitDamage: dealt,
+          sourceId: `hero_ult:${hero.heroId}`,
+          sourceHeroId: hero.heroId,
+          wasShatter: false,
+          wasPoisonedBeforeHit: false,
+          wasBurningBeforeHit: wasBurning,
+          burnDpsBeforeHit: burnDps,
+          burnRemainingBeforeHit: burnRem,
+        });
+
+        if (!enemy.dead) {
+          applyStun(enemy, 2.5);
+          teleportEnemyBack(ctx, enemy, 40);
+          if (skill.slowFactor && skill.slowDuration) {
+            applySlow(enemy, skill.slowFactor, skill.slowDuration);
+          }
+        }
+      }
+    }
+    if (skill.healAmount) {
+      hero.hp = Math.min(hero.maxHp, hero.hp + skill.healAmount);
+    }
+  } else if (hero.heroId === 'lyra') {
+    // Starfall Volley: heavy magic AoE + slow (hits air + ground)
+    for (const enemy of ctx.enemies) {
+      if (enemy.dead || enemy.leaked) continue;
+      if (distanceSq(center.x, center.y, enemy.x, enemy.y) <= skillRadiusSq) {
+        applyDamageToEnemy(ctx, enemy, {
+          sourceId: `hero_ult:${hero.heroId}`,
+          baseDamage: ultDamage,
+          damageType: hero.damageType,
+        });
+        if (!enemy.dead && skill.slowFactor && skill.slowDuration) {
+          applySlow(enemy, skill.slowFactor, skill.slowDuration);
+        }
+      }
+    }
+  } else if (hero.heroId === 'ignis') {
+    // Phoenix Nova: massive 3.4x magic AoE + burn + lingering 'burn' ground zone
+    const burnDps = skill.burnDps ?? 24;
+    const burnDuration = skill.burnDuration ?? 4.0;
+
+    for (const enemy of ctx.enemies) {
+      if (enemy.dead || enemy.leaked) continue;
+      if (distanceSq(center.x, center.y, enemy.x, enemy.y) <= skillRadiusSq) {
+        const wasBurning = enemy.burnRemaining > 0 && enemy.burnDps > 0;
+        const prevBurnDps = enemy.burnDps;
+        const prevBurnRem = enemy.burnRemaining;
+
+        const dealt = applyDamageToEnemy(ctx, enemy, {
+          sourceId: `hero_ult:${hero.heroId}`,
+          baseDamage: ultDamage,
+          damageType: hero.damageType,
+        });
+
+        triggerPostHitSynergies({
+          ctx,
+          enemy,
+          hitDamage: dealt,
+          sourceId: `hero_ult:${hero.heroId}`,
+          sourceHeroId: hero.heroId,
+          wasShatter: false,
+          wasPoisonedBeforeHit: false,
+          wasBurningBeforeHit: wasBurning,
+          burnDpsBeforeHit: prevBurnDps,
+          burnRemainingBeforeHit: prevBurnRem,
+        });
+
+        if (!enemy.dead) {
+          applyBurn(enemy, burnDps, burnDuration, `hero:${hero.heroId}`);
+        }
+      }
+    }
+
+    ctx.groundZones.push({
+      instanceId: ctx.nextId('zone'),
+      kind: 'burn',
+      sourceId: `hero:${hero.heroId}`,
+      x: center.x,
+      y: center.y,
+      radius: skill.radius,
+      remaining: burnDuration,
+      duration: burnDuration,
+      dps: burnDps,
+      slowFactor: 0,
+    });
+  }
+
+  return true;
+}
+
 function killHero(ctx: SimContext): void {
   const hero = ctx.hero;
   if (hero.isDead) return;
@@ -109,6 +276,40 @@ function killHero(ctx: SimContext): void {
     type: 'HERO_DIED',
     heroId: hero.heroId,
     respawnTime: def.respawnTime,
+  });
+}
+
+function performHeroMeleeAttack(ctx: SimContext, hero: SimHero, target: SimEnemy): void {
+  const wasBurning = target.burnRemaining > 0 && target.burnDps > 0;
+  const burnDps = target.burnDps;
+  const burnRem = target.burnRemaining;
+
+  ctx.events.emit({
+    type: 'MELEE_STRIKE',
+    attackerId: `hero:${hero.heroId}`,
+    attackerKind: 'hero',
+    from: { x: hero.x, y: hero.y },
+    to: { x: target.x, y: target.y },
+  });
+
+  const dealt = applyDamageToEnemy(ctx, target, {
+    sourceId: `hero:${hero.heroId}`,
+    baseDamage: hero.damage,
+    damageType: hero.damageType,
+    isHeroBasicAttack: true,
+  });
+
+  triggerPostHitSynergies({
+    ctx,
+    enemy: target,
+    hitDamage: dealt,
+    sourceId: `hero:${hero.heroId}`,
+    sourceHeroId: hero.heroId,
+    wasShatter: false,
+    wasPoisonedBeforeHit: false,
+    wasBurningBeforeHit: wasBurning,
+    burnDpsBeforeHit: burnDps,
+    burnRemainingBeforeHit: burnRem,
   });
 }
 
@@ -197,49 +398,10 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
       const primary = engagedEnemies[0];
       hero.facingRight = primary.x >= hero.x;
 
-      // Auto-cast signature Bastion Slam when ready
-      if (hero.skillCooldownRemaining <= 0) {
-        hero.skillCooldownRemaining = def.skill.cooldown;
-        hero.attackingTimer = 0.35;
-        ctx.events.emit({
-          type: 'HERO_SKILL_USED',
-          heroId: hero.heroId,
-          skillName: def.skill.name,
-          position: { x: hero.x, y: hero.y },
-          radius: def.skill.radius,
-        });
-        const skillRadiusSq = def.skill.radius * def.skill.radius;
-        for (const enemy of ctx.enemies) {
-          if (enemy.dead || enemy.leaked || enemy.isFlying) continue;
-          if (distanceSq(hero.x, hero.y, enemy.x, enemy.y) <= skillRadiusSq) {
-            applyDamageToEnemy(ctx, enemy, {
-              sourceId: `hero:${hero.heroId}`,
-              baseDamage: Math.round(hero.damage * def.skill.damageMultiplier),
-              damageType: hero.damageType,
-            });
-            if (!enemy.dead && def.skill.slowFactor && def.skill.slowDuration) {
-              applySlow(enemy, def.skill.slowFactor, def.skill.slowDuration);
-            }
-          }
-        }
-        if (def.skill.healAmount) {
-          hero.hp = Math.min(hero.maxHp, hero.hp + def.skill.healAmount);
-        }
-      } else if (hero.attackTimer <= 0) {
+      if (hero.attackTimer <= 0) {
         hero.attackTimer = 1 / Math.max(0.2, hero.attackRate);
         hero.attackingTimer = 0.25;
-        ctx.events.emit({
-          type: 'MELEE_STRIKE',
-          attackerId: `hero:${hero.heroId}`,
-          attackerKind: 'hero',
-          from: { x: hero.x, y: hero.y },
-          to: { x: primary.x, y: primary.y },
-        });
-        applyDamageToEnemy(ctx, primary, {
-          sourceId: `hero:${hero.heroId}`,
-          baseDamage: hero.damage,
-          damageType: hero.damageType,
-        });
+        performHeroMeleeAttack(ctx, hero, primary);
       }
 
       // Engaged enemies counter-attack Sir Roland
@@ -273,7 +435,7 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
     }
   }
 
-  // 4. Ranged hero (Lyra) or Melee hero attacking nearby enemy in attackRange
+  // 4. Ranged heroes (Lyra, Ignis) or Melee hero attacking nearby enemy in attackRange
   const target = selectTarget(
     ctx.enemies,
     hero.x,
@@ -287,48 +449,32 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
     hero.outOfCombatTimer = 0;
     hero.facingRight = target.x >= hero.x;
 
-    // Auto-cast signature skill (Starfall Volley for Lyra) when ready
-    if (hero.combatStyle === 'ranged' && hero.skillCooldownRemaining <= 0) {
-      hero.skillCooldownRemaining = def.skill.cooldown;
-      hero.attackingTimer = 0.35;
-      ctx.events.emit({
-        type: 'HERO_SKILL_USED',
-        heroId: hero.heroId,
-        skillName: def.skill.name,
-        position: { x: target.x, y: target.y },
-        radius: def.skill.radius,
-      });
-      const skillRadiusSq = def.skill.radius * def.skill.radius;
-      for (const enemy of ctx.enemies) {
-        if (enemy.dead || enemy.leaked) continue;
-        if (distanceSq(target.x, target.y, enemy.x, enemy.y) <= skillRadiusSq) {
-          applyDamageToEnemy(ctx, enemy, {
-            sourceId: `hero:${hero.heroId}`,
-            baseDamage: Math.round(hero.damage * def.skill.damageMultiplier),
-            damageType: hero.damageType,
-          });
-          if (!enemy.dead && def.skill.slowFactor && def.skill.slowDuration) {
-            applySlow(enemy, def.skill.slowFactor, def.skill.slowDuration);
-          }
-        }
-      }
-      return;
-    }
-
     if (hero.attackTimer <= 0) {
       hero.attackTimer = 1 / Math.max(0.2, hero.attackRate);
       hero.attackingTimer = 0.25;
 
       if (hero.combatStyle === 'ranged') {
-        const speed = 580;
+        const isIgnis = hero.heroId === 'ignis';
+        const speed = isIgnis ? 480 : 580;
         const dx = target.x - hero.x;
         const dy = target.y - hero.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
         const projId = ctx.nextId('proj');
+        const projKind = isIgnis
+          ? 'fireball'
+          : def.projectileKey === 'proj.arrow'
+            ? 'arrow'
+            : 'magic_bolt';
+        const projectileKey = isIgnis
+          ? 'proj.fireball'
+          : (def.projectileKey ?? 'proj.magic_bolt');
+
         ctx.projectiles.push({
           instanceId: projId,
-          kind: def.projectileKey === 'proj.arrow' ? 'arrow' : 'magic_bolt',
+          kind: projKind,
           sourceId: `hero:${hero.heroId}`,
+          sourceHeroId: hero.heroId,
           targetEnemyId: target.instanceId,
           x: hero.x,
           y: hero.y,
@@ -337,19 +483,19 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
           vx: (dx / dist) * speed,
           vy: (dy / dist) * speed,
           speed,
-          angle: Math.atan2(dy, dx),
+          angle,
           damage: hero.damage,
           damageType: hero.damageType,
           armorPierce: 0,
           isCrit: false,
           critMultiplier: 1,
           executeChance: 0,
-          splashRadius: 0,
+          splashRadius: hero.splashRadius,
           canHitAir: hero.canHitAir,
           poisonDps: 0,
           poisonDuration: 0,
-          burnDps: 0,
-          burnDuration: 0,
+          burnDps: hero.basicBurnDps,
+          burnDuration: hero.basicBurnDuration,
           slowFactor: 0,
           slowDuration: 0,
           freezeDuration: 0,
@@ -363,23 +509,12 @@ export function updateHeroSystem(ctx: SimContext, dt: number): void {
           targetId: target.instanceId,
           from: { x: hero.x, y: hero.y },
           to: { x: target.x, y: target.y },
-          projectileKey: def.projectileKey ?? 'proj.magic_bolt',
+          projectileKey,
           sfxKey: 'sfx.magic',
-          angle: Math.atan2(dy, dx),
+          angle,
         });
       } else {
-        ctx.events.emit({
-          type: 'MELEE_STRIKE',
-          attackerId: `hero:${hero.heroId}`,
-          attackerKind: 'hero',
-          from: { x: hero.x, y: hero.y },
-          to: { x: target.x, y: target.y },
-        });
-        applyDamageToEnemy(ctx, target, {
-          sourceId: `hero:${hero.heroId}`,
-          baseDamage: hero.damage,
-          damageType: hero.damageType,
-        });
+        performHeroMeleeAttack(ctx, hero, target);
       }
     }
   } else {

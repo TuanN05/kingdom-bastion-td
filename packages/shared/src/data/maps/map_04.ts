@@ -15,6 +15,22 @@ export const MAP_04: MapDefinition = {
   startingLives: 20,
   heroSpawn: { x: 990, y: 360 },
   unlockAfter: 'map_03',
+  worldMapPos: { x: 71, y: 36 },
+  ironAllowedTowers: ['artillery', 'barracks'],
+  landmark: {
+    id: 'lm_map_04_magma_geyser',
+    kind: 'magma_geyser',
+    name: 'Magma Geyser',
+    description: 'Erupts molten lava at the caldera junction (or auto-erupts every 18s), dealing 110 magic damage + burn.',
+    x: 960,
+    y: 245,
+    targetPos: { x: 960, y: 360 },
+    radius: 105,
+    cost: 35,
+    cooldown: 20,
+    duration: 4,
+    autoInterval: 18,
+  },
   paths: [
     {
       id: 'upper_rim',

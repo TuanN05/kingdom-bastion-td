@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import type { HeroId, MapId, SavePayload, TechNodeId } from '@kingdom-bastion/shared';
+import type {
+  AchievementId,
+  EnemyId,
+  GameMode,
+  HeroId,
+  MapId,
+  SavePayload,
+  TechNodeId,
+} from '@kingdom-bastion/shared';
 
 export const MAP_IDS = [
   'map_01',
@@ -10,7 +18,38 @@ export const MAP_IDS = [
   'endless',
 ] as const satisfies readonly MapId[];
 
-export const HERO_IDS = ['sir_roland', 'lyra'] as const satisfies readonly HeroId[];
+export const HERO_IDS = ['sir_roland', 'lyra', 'ignis'] as const satisfies readonly HeroId[];
+
+export const ENEMY_IDS = [
+  'goblin',
+  'wolf',
+  'orc_knight',
+  'golem',
+  'dark_acolyte',
+  'wraith',
+  'harpy',
+  'wyvern',
+  'shaman',
+  'necromancer',
+  'boss_warlord',
+] as const satisfies readonly EnemyId[];
+
+export const ACHIEVEMENT_IDS = [
+  'first_victory',
+  'flawless_defender',
+  'shatter_master',
+  'elemental_tactician',
+  'boss_slayer',
+  'heroic_champion',
+  'iron_will',
+  'endless_survivor',
+  'unstoppable_streak',
+  'grand_architect',
+  'pyromancer_awakened',
+  'landmark_strategist',
+] as const satisfies readonly AchievementId[];
+
+export const GAME_MODES = ['campaign', 'heroic', 'iron'] as const satisfies readonly GameMode[];
 
 export const TECH_NODE_IDS = [
   'archer_t1',
@@ -32,6 +71,9 @@ export const TECH_NODE_IDS = [
 
 export const mapIdSchema = z.enum(MAP_IDS);
 export const heroIdSchema = z.enum(HERO_IDS);
+export const enemyIdSchema = z.enum(ENEMY_IDS);
+export const achievementIdSchema = z.enum(ACHIEVEMENT_IDS);
+export const gameModeSchema = z.enum(GAME_MODES);
 export const techNodeIdSchema = z.enum(TECH_NODE_IDS);
 export const difficultySchema = z.enum(['normal', 'hard']);
 
@@ -82,6 +124,8 @@ const mapProgressSchema = z.object({
   bestWave: z.number().int().min(0),
   bestLivesLeft: z.number().int().min(0),
   playCount: z.number().int().min(0),
+  heroicCleared: z.boolean().optional(),
+  ironCleared: z.boolean().optional(),
 });
 
 const heroProgressSchema = z.object({
@@ -102,37 +146,62 @@ const gameplaySettingsSchema = z.object({
   defaultSpeed: z.union([z.literal(1), z.literal(2)]),
   showDamageNumbers: z.boolean(),
   hapticsEnabled: z.boolean(),
+  language: z.enum(['en', 'vi']).optional(),
 });
 
-export const savePayloadSchema: z.ZodType<SavePayload> = z.object({
-  version: z.number().int().min(1),
-  updatedAt: z.string().min(1),
-  deviceId: z.string().trim().min(1).max(128),
-  profile: z.object({
-    playerId: z.string().min(1),
-    username: z.string().min(1).max(64),
-    isGuest: z.boolean(),
-    selectedHeroId: heroIdSchema,
-    totalStarsEarned: z.number().int().min(0),
-    totalEnemiesDefeated: z.number().int().min(0),
-    totalGamesPlayed: z.number().int().min(0),
-    unlockedTechNodes: z.array(techNodeIdSchema),
-    mapProgress: z.object({
-      map_01: mapProgressSchema,
-      map_02: mapProgressSchema,
-      map_03: mapProgressSchema,
-      map_04: mapProgressSchema,
-      map_05: mapProgressSchema,
-      endless: mapProgressSchema,
+const DEFAULT_IGNIS_PROGRESS = {
+  heroId: 'ignis' as const,
+  unlocked: false,
+  level: 1,
+  xp: 0,
+};
+
+export const savePayloadSchema: z.ZodType<SavePayload, z.ZodTypeDef, unknown> = z
+  .object({
+    version: z.number().int().min(1),
+    updatedAt: z.string().min(1),
+    deviceId: z.string().trim().min(1).max(128),
+    profile: z.object({
+      playerId: z.string().min(1),
+      username: z.string().min(1).max(64),
+      isGuest: z.boolean(),
+      selectedHeroId: heroIdSchema,
+      totalStarsEarned: z.number().int().min(0),
+      totalEnemiesDefeated: z.number().int().min(0),
+      totalGamesPlayed: z.number().int().min(0),
+      unlockedTechNodes: z.array(techNodeIdSchema),
+      mapProgress: z.object({
+        map_01: mapProgressSchema,
+        map_02: mapProgressSchema,
+        map_03: mapProgressSchema,
+        map_04: mapProgressSchema,
+        map_05: mapProgressSchema,
+        endless: mapProgressSchema,
+      }),
+      heroProgress: z.object({
+        sir_roland: heroProgressSchema,
+        lyra: heroProgressSchema,
+        // Optional on input for 100% backward compatibility with pre-Package-B clients
+        ignis: heroProgressSchema.optional(),
+      }),
+      audio: audioSettingsSchema,
+      gameplay: gameplaySettingsSchema,
+      discoveredEnemies: z.array(enemyIdSchema).optional(),
+      unlockedAchievements: z.array(achievementIdSchema).optional(),
+      tutorialCompleted: z.boolean().optional(),
     }),
-    heroProgress: z.object({
-      sir_roland: heroProgressSchema,
-      lyra: heroProgressSchema,
-    }),
-    audio: audioSettingsSchema,
-    gameplay: gameplaySettingsSchema,
-  }),
-});
+  })
+  .transform((payload): SavePayload => ({
+    ...payload,
+    profile: {
+      ...payload.profile,
+      heroProgress: {
+        sir_roland: payload.profile.heroProgress.sir_roland,
+        lyra: payload.profile.heroProgress.lyra,
+        ignis: payload.profile.heroProgress.ignis ?? { ...DEFAULT_IGNIS_PROGRESS },
+      },
+    },
+  }));
 
 export const saveSyncRequestSchema = z.union([
   z.object({ save: savePayloadSchema }),
@@ -148,6 +217,7 @@ export const saveSyncRequestSchema = z.union([
 export const submitRunRequestSchema = z.object({
   mapId: mapIdSchema,
   heroId: heroIdSchema,
+  mode: gameModeSchema.optional(),
   victory: z.boolean(),
   wavesCleared: z.number(),
   livesRemaining: z.number(),

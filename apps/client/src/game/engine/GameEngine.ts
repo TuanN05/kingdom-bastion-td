@@ -1,12 +1,15 @@
 import {
   BASE_TOWER_IDS,
+  ENEMIES,
   HEROES,
   MAPS,
   TOWERS,
   computeTechModifiers,
   getBattleStartingGold,
+  getModeWaves,
 } from '@kingdom-bastion/shared';
 import type {
+  ActiveBossSnapshot,
   BattleSnapshot,
   GameEngineEvent,
   SelectedTowerSnapshot,
@@ -18,6 +21,7 @@ import type {
   Vec2,
 } from '@kingdom-bastion/shared';
 import type {
+  BattleAchievementStats,
   GameEngineConfig,
   IGameEngine,
   RenderAlly,
@@ -46,10 +50,17 @@ import {
   getTowerSellRefund,
 } from './systems/EconomySystem.js';
 import {
+  castHeroUltimateAction,
   commandMoveHero,
   createInitialHero,
   updateHeroSystem,
 } from './systems/HeroSystem.js';
+import {
+  activateLandmarkAction,
+  createInitialLandmark,
+  getLandmarkSnapshot,
+  updateLandmarkSystem,
+} from './systems/LandmarkSystem.js';
 import { updateMovementSystem } from './systems/MovementSystem.js';
 import {
   castSpellAction,
@@ -62,6 +73,7 @@ import {
   canCallWaveEarly,
   checkWaveCompletion,
   computeCurrentEarlyCallBonus,
+  getNextWavePreview,
   startNextWave,
   updateWaveSystem,
 } from './systems/WaveSystem.js';
@@ -84,6 +96,7 @@ export class GameEngine implements IGameEngine {
       throw new Error(`Unknown heroId: ${String(config.heroId)}`);
     }
 
+    const modeCfg = getModeWaves(map, config.mode ?? 'campaign');
     const compiledPaths = map.paths.map(compilePath);
     const pathsById = new Map(compiledPaths.map((p) => [p.id, p]));
     const unlockedTechNodes = [...(config.unlockedTechNodes ?? [])];
@@ -95,25 +108,32 @@ export class GameEngine implements IGameEngine {
         config.remoteConfig?.balanceOverrides?.goldMultiplier ??
         1,
     );
-    const enemyHpMultiplier = Math.max(
+    const remoteEnemyHpMult = Math.max(
       0.1,
       config.remoteConfig?.enemyHpMultiplier ??
         config.remoteConfig?.balanceOverrides?.enemyHpMultiplier ??
         1,
     );
 
-    const baseStartingGold = getBattleStartingGold(config.mapId, unlockedTechNodes);
+    const baseStartingGold = getBattleStartingGold(
+      config.mapId,
+      unlockedTechNodes,
+      modeCfg.mode,
+    );
     const startingGold = Math.max(0, Math.round(baseStartingGold * goldMultiplier));
-    const firstWavePrep = map.waves[0]?.prepTime ?? 10;
+    const firstWavePrep = modeCfg.waves[0]?.prepTime ?? 10;
 
     this.ctx = {
       map,
+      mode: modeCfg.mode,
+      allowedTowers: [...modeCfg.allowedTowers],
+      modeWaves: modeCfg.waves,
       pathsById,
       compiledPaths,
       unlockedTechNodes,
       techMods,
       difficulty: config.difficulty ?? 'normal',
-      enemyHpMultiplier,
+      enemyHpMultiplier: modeCfg.enemyHpMultiplier * remoteEnemyHpMult,
       goldMultiplier,
       phase: 'prep',
       prePausePhase: 'prep',
@@ -122,21 +142,24 @@ export class GameEngine implements IGameEngine {
       elapsedTime: 0,
       gold: startingGold,
       goldEarned: startingGold,
-      lives: map.startingLives,
-      maxLives: map.startingLives,
+      lives: modeCfg.startingLives,
+      maxLives: modeCfg.startingLives,
       score: 0,
       enemiesDefeated: 0,
       towersBuilt: 0,
+      t4TowersBuilt: 0,
+      bossKilled: false,
       towers: [],
       enemies: [],
       allies: [],
       hero: createInitialHero(config.heroId, map.heroSpawn, techMods.heroHpDamagePct),
       projectiles: [],
       groundZones: [],
+      landmark: createInitialLandmark(map.landmark),
       wave: {
         currentWave: 0,
         wavesCleared: 0,
-        totalWaves: map.isEndless ? 0 : map.waves.length,
+        totalWaves: map.isEndless ? 0 : modeCfg.waves.length,
         prepTimer: firstWavePrep,
         prepTotal: firstWavePrep,
         activeWaveDef: null,
@@ -144,6 +167,18 @@ export class GameEngine implements IGameEngine {
         spawningComplete: false,
       },
       spells: createInitialSpells(techMods.spellCooldownPct),
+      knownEnemies: new Set(config.knownEnemies ?? []),
+      discoveredEnemies: [],
+      killStreak: 0,
+      killStreakTimer: 0,
+      maxKillStreak: 0,
+      synergyCounts: {
+        shatter: 0,
+        superconduct: 0,
+        inferno: 0,
+        holy_rally: 0,
+      },
+      landmarkActivations: 0,
       selectedSlotId: null,
       selectedTowerId: null,
       activeSpellTargeting: null,
@@ -181,7 +216,17 @@ export class GameEngine implements IGameEngine {
     const ctx = this.ctx;
     ctx.elapsedTime += dt;
 
+    // Kill-streak timeout decay (3.5s without a kill resets streak)
+    if (ctx.killStreak > 0) {
+      ctx.killStreakTimer -= dt;
+      if (ctx.killStreakTimer <= 0) {
+        ctx.killStreak = 0;
+        ctx.killStreakTimer = 0;
+      }
+    }
+
     updateSpellSystem(ctx, dt);
+    updateLandmarkSystem(ctx, dt);
     updateWaveSystem(ctx, dt);
     if (ctx.battleEnded) return;
 
@@ -209,6 +254,9 @@ export class GameEngine implements IGameEngine {
   buildTower(slotId: string, baseType: TowerBaseType): boolean {
     const ctx = this.ctx;
     if (ctx.battleEnded) return false;
+
+    // Enforce Iron Mode (and mode rules) allowed tower base types
+    if (!ctx.allowedTowers.includes(baseType)) return false;
 
     const slot = ctx.map.buildSlots.find((s) => s.id === slotId);
     if (!slot) return false;
@@ -288,6 +336,10 @@ export class GameEngine implements IGameEngine {
     tower.attackCooldown = 0;
     tower.attackCooldownTotal = targetDef.attackRate > 0 ? 1 / targetDef.attackRate : 0;
 
+    if (targetDef.tier === 4) {
+      ctx.t4TowersBuilt += 1;
+    }
+
     if (targetDef.baseType === 'barracks') {
       syncBarracksAfterUpgrade(ctx, tower);
     }
@@ -357,6 +409,14 @@ export class GameEngine implements IGameEngine {
     return commandMoveHero(this.ctx, pos);
   }
 
+  castHeroUltimate(targetPos?: Vec2): boolean {
+    return castHeroUltimateAction(this.ctx, targetPos);
+  }
+
+  activateLandmark(): boolean {
+    return activateLandmarkAction(this.ctx);
+  }
+
   castSpell(spellId: SpellId, targetPos: Vec2): boolean {
     return castSpellAction(this.ctx, spellId, targetPos);
   }
@@ -406,9 +466,27 @@ export class GameEngine implements IGameEngine {
     };
   }
 
+  getAchievementStats(): BattleAchievementStats {
+    const ctx = this.ctx;
+    return {
+      synergyCounts: { ...ctx.synergyCounts },
+      maxKillStreak: ctx.maxKillStreak,
+      landmarkActivations: ctx.landmarkActivations,
+      t4TowersBuilt: ctx.t4TowersBuilt,
+      bossKilled: ctx.bossKilled,
+      discoveredEnemies: [...ctx.discoveredEnemies],
+    };
+  }
+
   getSnapshot(): BattleSnapshot {
     const ctx = this.ctx;
     const hero = ctx.hero;
+    const heroDef = HEROES[hero.heroId];
+    const ultRemaining = Number(hero.skillCooldownRemaining.toFixed(2));
+    const ultTotal = hero.skillCooldownTotal;
+    const ultChargePct =
+      ultTotal > 0 ? Number(clamp(1 - hero.skillCooldownRemaining / ultTotal, 0, 1).toFixed(3)) : 1;
+
     const spells: Record<SpellId, SpellCooldownSnapshot> = {
       reinforcements: {
         spellId: 'reinforcements',
@@ -428,8 +506,24 @@ export class GameEngine implements IGameEngine {
       ? this.getSelectedTowerSnapshot(ctx.selectedTowerId)
       : null;
 
+    // Active Boss snapshot (highest HP living boss if present)
+    let activeBoss: ActiveBossSnapshot | null = null;
+    for (const enemy of ctx.enemies) {
+      if (enemy.dead || enemy.leaked || !enemy.isBoss) continue;
+      if (!activeBoss || enemy.hp > activeBoss.hp) {
+        activeBoss = {
+          enemyId: enemy.enemyId,
+          name: ENEMIES[enemy.enemyId].name,
+          hp: Math.ceil(enemy.hp),
+          maxHp: enemy.maxHp,
+        };
+      }
+    }
+
     return {
       mapId: ctx.map.id,
+      mode: ctx.mode,
+      allowedTowers: [...ctx.allowedTowers],
       isEndless: ctx.map.isEndless,
       phase: ctx.phase,
       gold: ctx.gold,
@@ -455,13 +549,24 @@ export class GameEngine implements IGameEngine {
         alive: !hero.isDead,
         respawnRemaining: Number(hero.respawnRemaining.toFixed(2)),
         position: { x: Math.round(hero.x), y: Math.round(hero.y) },
-        skillCooldownRemaining: Number(hero.skillCooldownRemaining.toFixed(2)),
-        skillCooldownTotal: hero.skillCooldownTotal,
+        skillCooldownRemaining: ultRemaining,
+        skillCooldownTotal: ultTotal,
+        ultimateReady: !hero.isDead && hero.skillCooldownRemaining <= 0,
+        ultimateCooldownRemaining: ultRemaining,
+        ultimateCooldownTotal: ultTotal,
+        ultimateChargePct: ultChargePct,
+        skillName: heroDef.skill.name,
+        skillTargeting: heroDef.skillTargeting,
       },
       spells,
       selectedSlotId: ctx.selectedSlotId,
       selectedTower,
       activeSpellTargeting: ctx.activeSpellTargeting,
+      activeBoss,
+      landmark: getLandmarkSnapshot(ctx),
+      nextWavePreview: getNextWavePreview(ctx),
+      killStreak: ctx.killStreak,
+      synergyCounts: { ...ctx.synergyCounts },
     };
   }
 
@@ -581,6 +686,7 @@ export class GameEngine implements IGameEngine {
       hero,
       projectiles,
       groundZones,
+      landmark: getLandmarkSnapshot(ctx),
     };
   }
 

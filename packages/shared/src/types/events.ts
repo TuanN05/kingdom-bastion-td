@@ -1,8 +1,9 @@
 import type { EnemyId } from './enemy.js';
-import type { HeroId } from './hero.js';
-import type { MapId, Vec2 } from './map.js';
+import type { HeroId, HeroSkillTargeting } from './hero.js';
+import type { GameMode, MapId, MapLandmarkDefinition, Vec2 } from './map.js';
 import type { SpellId } from './spell.js';
-import type { DamageType, TargetPriority, TowerId } from './tower.js';
+import type { ElementalSynergyId } from './synergy.js';
+import type { DamageType, TargetPriority, TowerBaseType, TowerId } from './tower.js';
 
 export type BattlePhase =
   | 'prep'
@@ -106,6 +107,35 @@ export interface BossAbilityEvent {
   targetTowerId?: string;
 }
 
+export interface SynergyTriggeredEvent {
+  type: 'SYNERGY_TRIGGERED';
+  synergy: ElementalSynergyId;
+  position: Vec2;
+  bonusDamage: number;
+}
+
+export interface LandmarkActivatedEvent {
+  type: 'LANDMARK_ACTIVATED';
+  landmarkId: string;
+  kind: MapLandmarkDefinition['kind'];
+  position: Vec2;
+  targetPos: Vec2;
+  radius: number;
+}
+
+export interface KillStreakEvent {
+  type: 'KILL_STREAK';
+  count: number;
+  label: string;
+  bonusGold: number;
+  position: Vec2;
+}
+
+export interface NewEnemyEncounteredEvent {
+  type: 'NEW_ENEMY_ENCOUNTERED';
+  enemyId: EnemyId;
+}
+
 export interface DamageDealtEvent {
   type: 'DAMAGE_DEALT';
   targetId: string;
@@ -179,6 +209,10 @@ export type GameEngineEvent =
   | MeleeStrikeEvent
   | HeroSkillUsedEvent
   | BossAbilityEvent
+  | SynergyTriggeredEvent
+  | LandmarkActivatedEvent
+  | KillStreakEvent
+  | NewEnemyEncounteredEvent
   | DamageDealtEvent
   | SpellCastEvent
   | HeroMovedEvent
@@ -205,6 +239,12 @@ export interface HeroSnapshot {
   position: Vec2;
   skillCooldownRemaining: number;
   skillCooldownTotal: number;
+  ultimateReady: boolean;
+  ultimateCooldownRemaining: number;
+  ultimateCooldownTotal: number;
+  ultimateChargePct: number;
+  skillName: string;
+  skillTargeting: HeroSkillTargeting;
 }
 
 export interface SelectedTowerSnapshot {
@@ -219,8 +259,37 @@ export interface SelectedTowerSnapshot {
   rallyPoint?: Vec2;
 }
 
+export interface ActiveBossSnapshot {
+  enemyId: EnemyId;
+  name: string;
+  hp: number;
+  maxHp: number;
+}
+
+export interface LandmarkSnapshot {
+  id: string;
+  kind: MapLandmarkDefinition['kind'];
+  name: string;
+  description: string;
+  x: number;
+  y: number;
+  cost: number;
+  ready: boolean;
+  cooldownRemaining: number;
+  cooldownTotal: number;
+  activeRemaining: number;
+  autoCountdown?: number;
+}
+
+export interface WavePreviewEntry {
+  enemyId: EnemyId;
+  count: number;
+}
+
 export interface BattleSnapshot {
   mapId: MapId;
+  mode: GameMode;
+  allowedTowers: TowerBaseType[];
   isEndless: boolean;
   phase: BattlePhase;
   gold: number;
@@ -244,4 +313,9 @@ export interface BattleSnapshot {
   selectedSlotId: string | null;
   selectedTower: SelectedTowerSnapshot | null;
   activeSpellTargeting: SpellId | null;
+  activeBoss: ActiveBossSnapshot | null;
+  landmark: LandmarkSnapshot | null;
+  nextWavePreview: WavePreviewEntry[] | null;
+  killStreak: number;
+  synergyCounts: Record<ElementalSynergyId, number>;
 }

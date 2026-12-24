@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Skull } from 'lucide-react';
+import { Compass, Skull, Sparkles, X } from 'lucide-react';
 import {
   CAMPAIGN_MAPS,
+  HEROES,
   MAPS,
   SPELLS,
   type BattleEndedEvent,
+  type GameMode,
   type MapId,
   type SpellId,
   type TargetPriority,
@@ -18,13 +20,16 @@ import {
   type PhaserHostCallbacks,
 } from '../../game/renderer';
 import type { AudioManager } from '../../game/audio';
+import { getCurrentLanguage, getLandmarkText, tStatic, useI18n } from '../../i18n';
 import { haptics, syncManager } from '../../platform';
 import { useBattleStore, useProfileStore } from '../../state';
 import { AssetIcon } from '../components';
 import {
   BattleResultModal,
+  BossHealthBar,
   BottomActionBar,
   EarlyWaveButton,
+  NewEnemyToast,
   RadialBuildMenu,
   TopBar,
   TowerInspectorPanel,
@@ -32,11 +37,12 @@ import {
 
 interface BattleScreenProps {
   mapId: MapId;
+  mode?: GameMode;
   audio: AudioManager;
   onExitToMap: () => void;
   onOpenTechTree: () => void;
   onOpenSettings: () => void;
-  onLaunchMap: (nextMapId: MapId) => void;
+  onLaunchMap: (nextMapId: MapId, nextMode?: GameMode) => void;
 }
 
 const HOTKEY_BUILD_MAP: Record<string, TowerBaseType> = {
@@ -46,8 +52,62 @@ const HOTKEY_BUILD_MAP: Record<string, TowerBaseType> = {
   '4': 'artillery',
 };
 
+const TUTORIAL_STEP_KEYS = [
+  'tutorial.step1',
+  'tutorial.step2',
+  'tutorial.step3',
+] as const;
+
+const WAVE_ANNOUNCEMENTS_VI: Record<string, string> = {
+  'Goblin scouts approach the valley!': 'Trinh sát Yêu Tinh đang tiến vào thung lũng!',
+  'Armored Orc Ironclads march — build Mage towers!':
+    'Orc Thiết Giáp tiến quân — hãy xây Tháp Pháp Sư!',
+  'Gale Harpies overhead — Archers and Mages can hit flyers!':
+    'Ma Nữ Cuồng Phong trên không — Cung Thủ và Pháp Sư có thể bắn bay!',
+  'Final Assault on Emerald Valley!': 'Đợt Tổng Tấn Công cuối cùng vào Thung Lũng Ngọc Bích!',
+  'Raiders emerge from both swamp trails!': 'Kẻ địch tràn ra từ cả hai lối mòn đầm lầy!',
+  'Dark Acolytes resist magic — counter with Archers or Artillery!':
+    'Tà Đồ kháng phép — khắc chế bằng Tháp Cung hoặc Pháo!',
+  'The Mire Horde surges across the bridges!': 'Đoàn quân Đầm Lầy đang tràn qua các cây cầu!',
+  'Watch the high ridge — swift foes may take the upper trail!':
+    'Coi chừng sườn núi cao — kẻ địch nhanh có thể đi đường trên!',
+  'Phantom Wraiths glide past melee blockers — melt them with physical firepower!':
+    'Oan Hồn lướt qua lính chặn — hạ gục bằng sát thương vật lý!',
+  'Dread Necromancers raise reinforcements along the pass!':
+    'Tử Linh Sư đang triệu hồi viện binh dọc đèo!',
+  'Frostpeak Avalanche — Hold the Alpine Gate!':
+    'Tuyết Lở Đỉnh Băng — Giữ Vững Cổng Núi!',
+  'The caldera splits the horde around the central obsidian isle!':
+    'Miệng núi lửa chia quân địch quanh đảo hắc diện thạch!',
+  'Caldera Eruption — Survive the Volcanic Vanguard!':
+    'Núi Lửa Phun Trào — Sống Sót Qua Tiền Quân Dung Nham!',
+  'The Siege of Obsidian Bastion begins!': 'Trận Vây Thành Pháo Đài Hắc Diện Thạch bắt đầu!',
+  'Malakor’s Honor Guard advances — prepare your ultimate defenses!':
+    'Cận Vệ của Malakor tiến công — chuẩn bị tuyến phòng thủ tối thượng!',
+  'BOSS WAVE: Malakor the Siege Warlord marches upon the Bastion!':
+    'ĐỢT TRÙM: Malakor Chiến Tướng Công Thành đang tiến đánh Pháo Đài!',
+  'Eternal Siege: Hold the Citadel as long as you can!':
+    'Vây Thành Bất Tận: Giữ vững Thành Trì lâu nhất có thể!',
+};
+
+function localizeWaveAnnouncement(
+  announcement: string | undefined,
+  waveNumber: number,
+  isBossWave: boolean,
+): string | null {
+  if (!announcement) return null;
+  if (getCurrentLanguage() !== 'vi') return announcement;
+  const exact = WAVE_ANNOUNCEMENTS_VI[announcement];
+  if (exact) return exact;
+  if (isBossWave) {
+    return `${tStatic('wave.bossIncoming')} (${tStatic('common.wave')} ${waveNumber})`;
+  }
+  return `Đợt ${waveNumber} đã bắt đầu!`;
+}
+
 export const BattleScreen: React.FC<BattleScreenProps> = ({
   mapId,
+  mode: propMode,
   audio,
   onExitToMap,
   onOpenTechTree,
@@ -59,13 +119,23 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const hostRef = useRef<PhaserHost | null>(null);
   const rallyTowerIdRef = useRef<string | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
+  const enemyCardTimerRef = useRef<number | null>(null);
+  const landmarkToastTimerRef = useRef<number | null>(null);
 
   const [sessionKey, setSessionKey] = useState(0);
 
   const save = useProfileStore((s) => s.save);
   const difficulty = useProfileStore((s) => s.selectedDifficulty);
+  const storeMode = useProfileStore((s) => s.selectedGameMode);
   const remoteConfig = useProfileStore((s) => s.remoteConfig);
   const recordBattleResult = useProfileStore((s) => s.recordBattleResult);
+  const recordDiscoveredEnemy = useProfileStore((s) => s.recordDiscoveredEnemy);
+  const completeTutorial = useProfileStore((s) => s.completeTutorial);
+  const { t, isVi, getMapText } = useI18n();
+
+  const mapDef = MAPS[mapId];
+  const mapLoc = getMapText(mapId);
+  const effectiveMode: GameMode = mapDef.isEndless ? 'campaign' : (propMode ?? storeMode);
 
   const snapshot = useBattleStore((s) => s.snapshot);
   const speed = useBattleStore((s) => s.speed);
@@ -75,12 +145,13 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const selectedTower = useBattleStore((s) => s.selectedTower);
   const selectedTowerPos = useBattleStore((s) => s.selectedTowerPos);
   const waveBanner = useBattleStore((s) => s.waveBanner);
+  const newEnemyCard = useBattleStore((s) => s.newEnemyCard);
+  const landmarkToast = useBattleStore((s) => s.landmarkToast);
+  const tutorialStep = useBattleStore((s) => s.tutorialStep);
   const battleResult = useBattleStore((s) => s.battleResult);
   const submittingRun = useBattleStore((s) => s.submittingRun);
   const submitResult = useBattleStore((s) => s.submitResult);
   const runQueuedOffline = useBattleStore((s) => s.runQueuedOffline);
-
-  const mapDef = MAPS[mapId];
 
   const nextMapId = useMemo<MapId | null>(() => {
     if (mapDef.isEndless) return null;
@@ -132,6 +203,22 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     );
   }, []);
 
+  const showLandmarkToast = useCallback((text: string) => {
+    useBattleStore.getState().setLandmarkToast(text);
+    if (landmarkToastTimerRef.current !== null) {
+      window.clearTimeout(landmarkToastTimerRef.current);
+    }
+    landmarkToastTimerRef.current = window.setTimeout(() => {
+      useBattleStore.getState().setLandmarkToast(null);
+      landmarkToastTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  const dismissTutorial = useCallback(() => {
+    useBattleStore.getState().setTutorialStep(null);
+    completeTutorial();
+  }, [completeTutorial]);
+
   // Mount GameEngine + PhaserHost
   useEffect(() => {
     const container = containerRef.current;
@@ -139,14 +226,18 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
     const currentSave = useProfileStore.getState().save;
     const initialSpeed = (currentSave.profile.gameplay.defaultSpeed === 2 ? 2 : 1) as 1 | 2 | 3;
+    const shouldShowTutorial =
+      mapId === 'map_01' && effectiveMode === 'campaign' && !currentSave.profile.tutorialCompleted;
 
-    useBattleStore.getState().resetBattleUi(initialSpeed);
+    useBattleStore.getState().resetBattleUi(initialSpeed, shouldShowTutorial);
 
     const engineConfig: GameEngineConfig = {
       mapId,
       heroId: currentSave.profile.selectedHeroId,
       unlockedTechNodes: currentSave.profile.unlockedTechNodes,
       difficulty,
+      mode: effectiveMode,
+      knownEnemies: currentSave.profile.discoveredEnemies ?? [],
       remoteConfig: remoteConfig ?? undefined,
     };
 
@@ -159,6 +250,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
     const handleBattleEnded = async (event: BattleEndedEvent) => {
       const summary = engine.getRunSummary();
+      const achievementStats = engine.getAchievementStats();
       useBattleStore.getState().setBattleEnded(event, summary);
       hostRef.current?.setSelectedSlot(null);
       hostRef.current?.setSelectedTower(null);
@@ -171,7 +263,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         haptics.notifyError();
       }
 
-      await recordBattleResult(event, summary);
+      await recordBattleResult(event, summary, achievementStats, effectiveMode);
 
       useBattleStore.getState().setRunSubmissionState({
         submittingRun: true,
@@ -190,23 +282,55 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     const unsubscribeEngine = engine.subscribe((event) => {
       switch (event.type) {
         case 'TOWER_BUILT':
+          useBattleStore.getState().syncFromEngine(engine);
+          if (useBattleStore.getState().tutorialStep === 0) {
+            useBattleStore.getState().setTutorialStep(1);
+          }
+          break;
+        case 'HERO_MOVED':
+        case 'SPELL_CAST':
+        case 'HERO_SKILL_USED':
+          useBattleStore.getState().syncFromEngine(engine);
+          if (useBattleStore.getState().tutorialStep === 1) {
+            useBattleStore.getState().setTutorialStep(2);
+          }
+          break;
         case 'TOWER_UPGRADED':
         case 'TOWER_SOLD':
-        case 'SPELL_CAST':
-        case 'HERO_MOVED':
         case 'HERO_DIED':
         case 'HERO_RESPAWNED':
+        case 'LANDMARK_ACTIVATED':
           useBattleStore.getState().syncFromEngine(engine);
+          break;
+        case 'NEW_ENEMY_ENCOUNTERED':
+          recordDiscoveredEnemy(event.enemyId);
+          useBattleStore.getState().setNewEnemyCard(event.enemyId);
+          if (enemyCardTimerRef.current !== null) {
+            window.clearTimeout(enemyCardTimerRef.current);
+          }
+          enemyCardTimerRef.current = window.setTimeout(() => {
+            useBattleStore.getState().setNewEnemyCard(null);
+            enemyCardTimerRef.current = null;
+          }, 5000);
           break;
         case 'WAVE_STARTED': {
           useBattleStore.getState().syncFromEngine(engine);
+          if (useBattleStore.getState().tutorialStep !== null) {
+            useBattleStore.getState().setTutorialStep(null);
+            completeTutorial();
+          }
           const isBossWave = Boolean(
             event.announcement && /boss|warlord|siege lord/i.test(event.announcement),
           );
+          const localizedAnnouncement = localizeWaveAnnouncement(
+            event.announcement,
+            event.waveNumber,
+            isBossWave,
+          );
           showBanner(
-            event.announcement
-              ? `Wave ${event.waveNumber} — ${event.announcement}`
-              : `Wave ${event.waveNumber}${event.earlyBonusGold > 0 ? ` (+${event.earlyBonusGold}g Bonus)` : ''}`,
+            localizedAnnouncement
+              ? `${tStatic('common.wave')} ${event.waveNumber} — ${localizedAnnouncement}`
+              : `${tStatic('common.wave')} ${event.waveNumber}${event.earlyBonusGold > 0 ? ` (${tStatic('wave.earlyBonus', { gold: event.earlyBonusGold })})` : ''}`,
             isBossWave,
           );
           break;
@@ -214,17 +338,17 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         case 'ENEMY_SPAWNED':
           if (event.isBoss) {
             haptics.impactHeavy();
-            showBanner('BOSS APPROACHING — Siege Warlord!', true);
+            showBanner(`${tStatic('wave.bossIncoming')} — ${tStatic('boss.defaultName')}`, true);
           }
           break;
         case 'BOSS_ABILITY': {
           haptics.notifyWarning();
           const abilityLabel =
             event.ability === 'tower_stun'
-              ? 'WARLORD: TOWER STUN!'
+              ? tStatic('vfx.boss.tower_stun')
               : event.ability === 'summon'
-                ? 'WARLORD: DARK SUMMONS!'
-                : 'WARLORD: WAR CRY!';
+                ? tStatic('vfx.boss.summon')
+                : tStatic('vfx.boss.war_cry');
           showBanner(abilityLabel, true);
           break;
         }
@@ -307,6 +431,15 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           return;
         }
 
+        if (mode === 'cast_hero_ult') {
+          if (engine.castHeroUltimate({ x: worldX, y: worldY })) {
+            haptics.impactHeavy();
+          }
+          clearAllSelections();
+          useBattleStore.getState().syncFromEngine(engine);
+          return;
+        }
+
         clearAllSelections();
       },
 
@@ -314,6 +447,31 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         haptics.impactLight();
         audio.playSfx('sfx.ui_click');
         setMode('move_hero', 36);
+      },
+
+      onLandmarkClick: () => {
+        const snap = engine.getSnapshot();
+        const lm = snap.landmark;
+        if (!lm) return;
+        const lmName = getLandmarkText(lm.kind).name;
+
+        if (engine.activateLandmark()) {
+          haptics.impactHeavy();
+          audio.playSfx('sfx.wave_start');
+          useBattleStore.getState().syncFromEngine(engine);
+          showLandmarkToast(tStatic('landmark.activated', { name: lmName }));
+        } else if (!lm.ready) {
+          haptics.notifyWarning();
+          showLandmarkToast(
+            tStatic('landmark.onCooldown', {
+              name: lmName,
+              sec: Math.ceil(lm.cooldownRemaining),
+            }),
+          );
+        } else if (snap.gold < lm.cost) {
+          haptics.notifyWarning();
+          showLandmarkToast(tStatic('landmark.needGold', { cost: lm.cost, name: lmName }));
+        }
       },
     };
 
@@ -335,6 +493,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         window.clearTimeout(bannerTimerRef.current);
         bannerTimerRef.current = null;
       }
+      if (enemyCardTimerRef.current !== null) {
+        window.clearTimeout(enemyCardTimerRef.current);
+        enemyCardTimerRef.current = null;
+      }
+      if (landmarkToastTimerRef.current !== null) {
+        window.clearTimeout(landmarkToastTimerRef.current);
+        landmarkToastTimerRef.current = null;
+      }
       unsubscribeEngine();
       unbindAudio();
       host.destroy();
@@ -343,14 +509,18 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     };
   }, [
     mapId,
+    effectiveMode,
     difficulty,
     remoteConfig,
     sessionKey,
     audio,
     recordBattleResult,
+    recordDiscoveredEnemy,
+    completeTutorial,
     clearAllSelections,
     setMode,
     showBanner,
+    showLandmarkToast,
   ]);
 
   // Action Handlers
@@ -446,6 +616,29 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     }
   }, [clearAllSelections, setMode]);
 
+  const handleTriggerHeroUlt = useCallback(() => {
+    const engine = engineRef.current;
+    const snap = useBattleStore.getState().snapshot;
+    if (!engine || !snap || !snap.hero.alive || !snap.hero.ultimateReady) return;
+
+    const heroDef = HEROES[snap.hero.heroId];
+    if (snap.hero.skillTargeting === 'self') {
+      if (engine.castHeroUltimate()) {
+        haptics.impactHeavy();
+        clearAllSelections();
+        useBattleStore.getState().syncFromEngine(engine);
+      }
+      return;
+    }
+
+    const current = useBattleStore.getState().interactionMode;
+    if (current === 'cast_hero_ult') {
+      clearAllSelections();
+    } else {
+      setMode('cast_hero_ult', heroDef.skill.radius);
+    }
+  }, [clearAllSelections, setMode]);
+
   const handleToggleSpell = useCallback(
     (spellId: SpellId) => {
       const snap = useBattleStore.getState().snapshot;
@@ -464,7 +657,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     [clearAllSelections, setMode],
   );
 
-  // Keyboard Shortcuts: Space (pause), 1-4 (quick build), Q/W (spells), H (hero), Esc (cancel)
+  // Keyboard Shortcuts: Space (pause), 1-4 (quick build), Q/W (spells), E (Hero Ult), H (hero), Esc (cancel)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -495,6 +688,11 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         handleToggleSpell('meteor_strike');
         return;
       }
+      if (lower === 'e') {
+        e.preventDefault();
+        handleTriggerHeroUlt();
+        return;
+      }
       if (lower === 'h') {
         e.preventDefault();
         handleToggleMoveHero();
@@ -502,10 +700,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       }
 
       const buildType = HOTKEY_BUILD_MAP[e.key];
-      const activeSlot = useBattleStore.getState().selectedSlotId;
-      if (buildType && activeSlot) {
+      const state = useBattleStore.getState();
+      if (
+        buildType &&
+        state.selectedSlotId &&
+        (!state.snapshot?.allowedTowers || state.snapshot.allowedTowers.includes(buildType))
+      ) {
         e.preventDefault();
-        handleBuildTower(activeSlot, buildType);
+        handleBuildTower(state.selectedSlotId, buildType);
       }
     };
 
@@ -515,6 +717,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     handleTogglePause,
     clearAllSelections,
     handleToggleSpell,
+    handleTriggerHeroUlt,
     handleToggleMoveHero,
     handleBuildTower,
   ]);
@@ -528,6 +731,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const handleReplay = useCallback(() => {
     setSessionKey((k) => k + 1);
   }, []);
+
+  const hasActiveBoss = Boolean(snapshot?.activeBoss && !battleResult);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#0e0b08]">
@@ -546,7 +751,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         <>
           <TopBar
             snapshot={snapshot}
-            mapName={mapDef.name}
+            mapName={mapLoc.name}
             speed={speed}
             onTogglePause={handleTogglePause}
             onCycleSpeed={handleCycleSpeed}
@@ -561,18 +766,36 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             }}
           />
 
+          {/* Full-Width Boss Health Bar */}
+          {hasActiveBoss && snapshot.activeBoss && (
+            <BossHealthBar boss={snapshot.activeBoss} />
+          )}
+
           <EarlyWaveButton
             visible={snapshot.canCallWaveEarly && !battleResult}
             nextWaveNumber={snapshot.currentWave + 1}
             countdownSeconds={snapshot.nextWaveCountdown}
             bonusGold={snapshot.earlyCallBonusGold}
             isFirstWave={snapshot.currentWave === 0}
+            nextWavePreview={snapshot.nextWavePreview}
             onCallWave={handleCallWave}
           />
 
+          {/* Non-Blocking New Enemy Discovery Card */}
+          {newEnemyCard && !battleResult && (
+            <NewEnemyToast
+              enemyId={newEnemyCard}
+              onDismiss={() => useBattleStore.getState().setNewEnemyCard(null)}
+            />
+          )}
+
           {/* Wave / Boss Warning Banner */}
           {waveBanner && !battleResult && (
-            <div className="pointer-events-none fixed inset-x-0 top-[64px] z-20 flex justify-center px-3 sm:top-[68px]">
+            <div
+              className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center px-3 ${
+                hasActiveBoss ? 'top-[122px] sm:top-[132px]' : 'top-[64px] sm:top-[68px]'
+              }`}
+            >
               {waveBanner.isBoss ? (
                 <div className="kb-boss-banner animate-kb-pop flex items-center gap-2.5 rounded-2xl px-3.5 py-1.5 shadow-2xl sm:px-4 sm:py-2">
                   <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-amber-300/80 bg-stone-950 shadow-md sm:h-10 sm:w-10">
@@ -586,7 +809,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                   </div>
                   <div className="text-left leading-tight">
                     <div className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-amber-300">
-                      Boss Alert
+                      {t('wave.bossIncoming')}
                     </div>
                     <div className="font-display text-xs font-black uppercase tracking-wider text-amber-50 sm:text-sm">
                       {waveBanner.text}
@@ -601,6 +824,48 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             </div>
           )}
 
+          {/* Compact Landmark Feedback Toast */}
+          {landmarkToast && !battleResult && (
+            <div className="pointer-events-none fixed inset-x-0 bottom-[78px] z-20 flex justify-center px-3 sm:bottom-[86px]">
+              <div className="kb-hud-pill animate-kb-pop flex items-center gap-1.5 rounded-full border-amber-300/75 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-xl">
+                <Compass className="h-3.5 w-3.5 text-amber-400" />
+                <span>{landmarkToast}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Guided Wave-1 Onboarding Pill (map_01, first playthrough) */}
+          {tutorialStep !== null && !battleResult && interactionMode === 'default' && (
+            <div className="pointer-events-none fixed inset-x-0 bottom-[74px] z-20 flex justify-center px-3 sm:bottom-[84px]">
+              <div className="pointer-events-auto kb-panel animate-kb-pop flex items-center gap-2.5 rounded-full border-amber-300/80 px-3.5 py-1.5 text-xs font-bold text-amber-100 shadow-2xl">
+                <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
+                <span>{t(TUTORIAL_STEP_KEYS[tutorialStep])}</span>
+                {tutorialStep < 2 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      useBattleStore
+                        .getState()
+                        .setTutorialStep((tutorialStep + 1) as 1 | 2)
+                    }
+                    className="rounded-full bg-amber-500/25 px-2 py-0.5 text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/40"
+                  >
+                    {isVi ? 'Tiếp' : 'Next'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={dismissTutorial}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/40 text-amber-200/80 hover:text-amber-100"
+                  title={t('tutorial.skip')}
+                  aria-label={t('tutorial.skip')}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Paused Pill */}
           {snapshot.paused && !battleResult && (
             <div className="pointer-events-none fixed inset-x-0 top-1/2 z-20 flex -translate-y-1/2 justify-center">
@@ -609,7 +874,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                 onClick={handleTogglePause}
                 className="pointer-events-auto kb-panel animate-kb-pop rounded-2xl border-2 border-amber-400/80 px-6 py-3 font-display text-lg font-black uppercase tracking-widest text-amber-200 shadow-2xl hover:border-amber-300"
               >
-                Battle Paused — Tap to Resume
+                {t('pause.title')} — {t('pause.resume')}
               </button>
             </div>
           )}
@@ -622,6 +887,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               screenY={selectedSlotPos.y}
               gold={snapshot.gold}
               unlockedTechNodes={save.profile.unlockedTechNodes}
+              allowedTowers={snapshot.allowedTowers}
+              mode={snapshot.mode}
               onBuild={handleBuildTower}
               onClose={clearAllSelections}
             />
@@ -644,12 +911,13 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             />
           )}
 
-          {/* Bottom Hero + Active Spells Bar */}
+          {/* Bottom Hero + Ultimate + Active Spells Bar */}
           {!battleResult && (
             <BottomActionBar
               snapshot={snapshot}
               interactionMode={interactionMode}
               onToggleMoveHero={handleToggleMoveHero}
+              onTriggerHeroUlt={handleTriggerHeroUlt}
               onToggleSpell={handleToggleSpell}
               onCancelMode={clearAllSelections}
             />
@@ -661,14 +929,18 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       {battleResult && (
         <BattleResultModal
           result={battleResult}
-          mapName={mapDef.name}
+          mapName={
+            effectiveMode === 'campaign'
+              ? mapLoc.name
+              : `${mapLoc.name} (${t(`worldMap.mode.${effectiveMode}`)})`
+          }
           isEndless={mapDef.isEndless}
           nextMapId={nextMapId}
           submittingRun={submittingRun}
           submitResult={submitResult}
           runQueuedOffline={runQueuedOffline}
           onReplay={handleReplay}
-          onNextStage={(nextId) => onLaunchMap(nextId)}
+          onNextStage={(nextId) => onLaunchMap(nextId, 'campaign')}
           onOpenTechTree={onOpenTechTree}
           onBackToMap={onExitToMap}
         />

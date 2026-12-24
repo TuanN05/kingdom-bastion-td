@@ -2,6 +2,7 @@ export { EventBus } from './EventBus.js';
 export type { EngineEventListener } from './EventBus.js';
 export { GameEngine } from './GameEngine.js';
 export type {
+  BattleAchievementStats,
   GameEngineConfig,
   IGameEngine,
   RemoteBalanceConfig,

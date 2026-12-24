@@ -1,4 +1,5 @@
 import type { EnemyId } from './enemy.js';
+import type { TowerBaseType } from './tower.js';
 
 export type MapId =
   | 'map_01'
@@ -8,6 +9,8 @@ export type MapId =
   | 'map_05'
   | 'endless';
 
+export type GameMode = 'campaign' | 'heroic' | 'iron';
+
 export type BiomeTheme =
   | 'emerald_valley'
   | 'misty_marsh'
@@ -15,6 +18,13 @@ export type BiomeTheme =
   | 'ashen_caldera'
   | 'obsidian_bastion'
   | 'eternal_siege';
+
+export type MapLandmarkKind =
+  | 'scout_windmill'
+  | 'bog_snare'
+  | 'avalanche'
+  | 'magma_geyser'
+  | 'royal_ballista';
 
 export interface Vec2 {
   x: number;
@@ -55,6 +65,28 @@ export interface WaveDefinition {
   groups: WaveGroup[];
 }
 
+export interface MapLandmarkDefinition {
+  id: string;
+  kind: MapLandmarkKind;
+  name: string;
+  description: string;
+  /** Landmark interactive pad coordinates in 1280x720 space */
+  x: number;
+  y: number;
+  /** Target point where the landmark effect strikes/applies */
+  targetPos: Vec2;
+  /** Effect radius in logical px */
+  radius: number;
+  /** Gold cost to trigger (0 for free cooldown landmarks) */
+  cost: number;
+  /** Cooldown in seconds between activations */
+  cooldown: number;
+  /** Active effect duration in seconds */
+  duration: number;
+  /** Optional automatic periodic activation interval in seconds (e.g. magma_geyser) */
+  autoInterval?: number;
+}
+
 export interface MapDefinition {
   id: MapId;
   order: number;
@@ -83,4 +115,10 @@ export interface MapDefinition {
   waves: WaveDefinition[];
   /** Prerequisite map ID to unlock in campaign (null for map_01) */
   unlockAfter: MapId | null;
+  /** Optional interactive tactical map landmark */
+  landmark?: MapLandmarkDefinition;
+  /** Restricted tower base types allowed in Iron Challenge mode */
+  ironAllowedTowers?: TowerBaseType[];
+  /** Normalized 0..100 continent world map coordinates */
+  worldMapPos?: Vec2;
 }
