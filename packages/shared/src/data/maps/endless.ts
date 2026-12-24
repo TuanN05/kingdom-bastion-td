@@ -3,9 +3,13 @@ import type { MapDefinition, WaveDefinition, WaveGroup } from '../../types/map.j
 
 export const MAP_ENDLESS: MapDefinition = {
   id: 'endless',
-  order: 6,
-  name: 'Eternal Siege',
-  subtitle: 'Crossroads of the Citadel',
+  order: 16,
+  regionId: 'region_rift',
+  stageNumber: 1,
+  stageCode: '∞',
+  name: 'The Shattered Rift',
+  subtitle: 'Endless Horizon',
+  storyDispatch: 'Three converging astral roads pour infinite waves from every frontier into the citadel crossroads.',
   biome: 'eternal_siege',
   isEndless: true,
   difficulty: 5,
@@ -15,8 +19,9 @@ export const MAP_ENDLESS: MapDefinition = {
   startingGold: 420,
   startingLives: 20,
   heroSpawn: { x: 960, y: 360 },
-  unlockAfter: 'map_01',
-  worldMapPos: { x: 55, y: 22 },
+  unlockAfter: null,
+  worldMapPos: { x: 55, y: 18 },
+  regionPos: { x: 50, y: 50 },
   paths: [
     {
       id: 'north_road',

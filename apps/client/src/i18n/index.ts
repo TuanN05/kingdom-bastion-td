@@ -4,6 +4,8 @@ import {
   ENEMIES,
   HEROES,
   MAPS,
+  PROLOGUE_CHRONICLE,
+  REGIONS,
   SPELLS,
   SYNERGIES,
   TECH_BRANCHES,
@@ -16,6 +18,7 @@ import {
   type HeroId,
   type MapId,
   type MapLandmarkKind,
+  type RegionId,
   type SpellId,
   type TechBranchId,
   type TechNodeId,
@@ -34,12 +37,15 @@ import {
   LANDMARK_TIPS_EN,
   MAPS_VI,
   MAP_DESCRIPTIONS_EN,
+  PROLOGUE_VI,
+  REGIONS_VI,
   SPELLS_VI,
   SYNERGIES_VI,
   SYNERGY_PLACEMENT_TIPS_EN,
   TECH_BRANCHES_VI,
   TECH_NODES_VI,
   TOWERS_VI,
+  WAVE_ANNOUNCEMENTS_VI,
 } from './gameDataVi.js';
 import type {
   LanguageCode,
@@ -48,6 +54,8 @@ import type {
   LocalizedHeroText,
   LocalizedLandmarkText,
   LocalizedMapText,
+  LocalizedPrologueText,
+  LocalizedRegionText,
   LocalizedSpellText,
   LocalizedSynergyText,
   LocalizedTechBranchText,
@@ -64,6 +72,8 @@ export type {
   LocalizedHeroText,
   LocalizedLandmarkText,
   LocalizedMapText,
+  LocalizedPrologueText,
+  LocalizedRegionText,
   LocalizedSpellText,
   LocalizedSynergyText,
   LocalizedTechBranchText,
@@ -72,6 +82,7 @@ export type {
   TemplateParams,
 } from './types.js';
 export { UI_STRINGS, UI_STRINGS_EN, UI_STRINGS_VI, type UiStringKey } from './uiStrings.js';
+export { WAVE_ANNOUNCEMENTS_VI } from './gameDataVi.js';
 
 // ============================================================================
 // NON-REACT LANGUAGE BRIDGE (for Phaser renderer & audio modules)
@@ -149,6 +160,90 @@ function defaultShortName(name: string): string {
 
 export function getBiomeLabel(biome: BiomeTheme, lang: LanguageCode = currentLanguage): string {
   return lang === 'vi' ? BIOME_LABELS_VI[biome] : BIOME_LABELS_EN[biome];
+}
+
+export function getPrologueText(
+  lang: LanguageCode = currentLanguage,
+): LocalizedPrologueText {
+  if (lang === 'vi') {
+    return { ...PROLOGUE_VI };
+  }
+  return {
+    title: PROLOGUE_CHRONICLE.title,
+    subtitle: PROLOGUE_CHRONICLE.subtitle,
+    summary: PROLOGUE_CHRONICLE.summary,
+  };
+}
+
+export function getRegionText(
+  regionId: RegionId,
+  lang: LanguageCode = currentLanguage,
+): LocalizedRegionText {
+  const def = REGIONS[regionId];
+  if (lang === 'vi') {
+    const vi = REGIONS_VI[regionId];
+    return {
+      id: regionId,
+      name: vi?.name ?? def.name,
+      eventTitle: vi?.eventTitle ?? def.eventTitle,
+      chronicle: vi?.chronicle ?? def.chronicle,
+      milestoneNote: vi?.milestoneNote ?? def.milestoneNote,
+    };
+  }
+  return {
+    id: regionId,
+    name: def.name,
+    eventTitle: def.eventTitle,
+    chronicle: def.chronicle,
+    milestoneNote: def.milestoneNote,
+  };
+}
+
+const IRON_TOWER_LABEL_VI: Record<string, string> = {
+  ARCHER: 'CUNG THỦ',
+  BARRACKS: 'DOANH TRẠI',
+  MAGE: 'PHÁP SƯ',
+  ARTILLERY: 'PHÁO ĐÀI',
+};
+
+export function localizeWaveAnnouncement(
+  raw: string | undefined,
+  waveNumber: number,
+  isBoss = false,
+  lang: LanguageCode = currentLanguage,
+): string {
+  if (lang !== 'vi') {
+    if (raw && raw.trim().length > 0) return raw;
+    return isBoss ? `BOSS WAVE ${waveNumber}!` : `Wave ${waveNumber} Incoming!`;
+  }
+
+  if (raw && raw.trim().length > 0) {
+    const exact = WAVE_ANNOUNCEMENTS_VI[raw];
+    if (exact) return exact;
+
+    // Endless procedural boss wave pattern
+    const endlessBoss = raw.match(/^ENDLESS BOSS WAVE (\d+):/i);
+    if (endlessBoss) {
+      return `ĐỢT TRÙM VÔ TẬN ${endlessBoss[1]}: Binh Đoàn Chiến Tướng Đang Tiến Đến!`;
+    }
+
+    // Iron Challenge dynamic allowed-towers banner
+    const ironMatch = raw.match(/^IRON CHALLENGE: One relentless siege — (.+) only!$/i);
+    if (ironMatch) {
+      const translatedTowers = ironMatch[1]
+        .split('+')
+        .map((part) => {
+          const upper = part.trim().toUpperCase();
+          return IRON_TOWER_LABEL_VI[upper] ?? upper;
+        })
+        .join(' + ');
+      return `THỬ THÁCH THIẾT GIÁP: Một đại đợt liên hoàn — chỉ dùng ${translatedTowers}!`;
+    }
+
+    return raw;
+  }
+
+  return isBoss ? `ĐỢT TRÙM ${waveNumber}!` : `Đợt ${waveNumber} Đang Tiến Đến!`;
 }
 
 export function getTowerText(
@@ -265,6 +360,7 @@ export function getMapText(
       name: vi?.name ?? def.name,
       subtitle: vi?.subtitle ?? def.subtitle,
       description: vi?.description ?? MAP_DESCRIPTIONS_EN[mapId],
+      storyDispatch: vi?.storyDispatch ?? def.storyDispatch,
       biome: def.biome,
       biomeLabel: BIOME_LABELS_VI[def.biome],
       landmark,
@@ -276,6 +372,7 @@ export function getMapText(
     name: def.name,
     subtitle: def.subtitle,
     description: MAP_DESCRIPTIONS_EN[mapId],
+    storyDispatch: def.storyDispatch,
     biome: def.biome,
     biomeLabel: BIOME_LABELS_EN[def.biome],
     landmark,
@@ -426,6 +523,13 @@ export function useI18n() {
   const heroText = useCallback((id: HeroId) => getHeroText(id, lang), [lang]);
   const enemyText = useCallback((id: EnemyId) => getEnemyText(id, lang), [lang]);
   const mapText = useCallback((id: MapId) => getMapText(id, lang), [lang]);
+  const regionText = useCallback((id: RegionId) => getRegionText(id, lang), [lang]);
+  const prologueText = useCallback(() => getPrologueText(lang), [lang]);
+  const waveAnnouncement = useCallback(
+    (raw: string | undefined, waveNumber: number, isBoss = false) =>
+      localizeWaveAnnouncement(raw, waveNumber, isBoss, lang),
+    [lang],
+  );
   const synergyText = useCallback((id: ElementalSynergyId) => getSynergyText(id, lang), [lang]);
   const spellText = useCallback((id: SpellId) => getSpellText(id, lang), [lang]);
   const landmarkText = useCallback((kind: MapLandmarkKind) => getLandmarkText(kind, lang), [lang]);
@@ -442,6 +546,9 @@ export function useI18n() {
     getHeroText: heroText,
     getEnemyText: enemyText,
     getMapText: mapText,
+    getRegionText: regionText,
+    getPrologueText: prologueText,
+    localizeWaveAnnouncement: waveAnnouncement,
     getSynergyText: synergyText,
     getSpellText: spellText,
     getLandmarkText: landmarkText,

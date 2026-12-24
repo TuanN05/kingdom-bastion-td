@@ -1,0 +1,162 @@
+import type { MapDefinition } from '../../types/map.js';
+
+export const MAP_02_A: MapDefinition = {
+  id: 'map_02_a',
+  order: 4,
+  regionId: 'region_02',
+  stageNumber: 1,
+  stageCode: '2-1',
+  name: 'Blighted Causeway',
+  subtitle: 'Sunken Trail',
+  storyDispatch: 'Step into the poisoned fens where Shamans mend advancing packs along the sunken stone road.',
+  biome: 'misty_marsh',
+  isEndless: false,
+  difficulty: 2,
+  width: 1280,
+  height: 720,
+  backgroundKey: 'map.map_02_a',
+  startingGold: 300,
+  startingLives: 20,
+  heroSpawn: { x: 960, y: 530 },
+  unlockAfter: 'map_01_c',
+  worldMapPos: { x: 29, y: 42 },
+  regionPos: { x: 20, y: 56 },
+  ironAllowedTowers: ['archer', 'barracks'],
+  paths: [
+    {
+      id: 'causeway',
+      waypoints: [
+        { x: 0, y: 530 },
+        { x: 280, y: 530 },
+        { x: 360, y: 185 },
+        { x: 670, y: 185 },
+        { x: 750, y: 530 },
+        { x: 1040, y: 530 },
+        { x: 1120, y: 265 },
+        { x: 1280, y: 265 },
+      ],
+    },
+  ],
+  buildSlots: [
+    { id: 'm2a_s1', x: 155, y: 435 },
+    { id: 'm2a_s2', x: 155, y: 615 },
+    { id: 'm2a_s3', x: 445, y: 300 },
+    { id: 'm2a_s4', x: 515, y: 95 },
+    { id: 'm2a_s5', x: 595, y: 300 },
+    { id: 'm2a_s6', x: 605, y: 495 },
+    { id: 'm2a_s7', x: 870, y: 430 },
+    { id: 'm2a_s8', x: 910, y: 615 },
+    { id: 'm2a_s9', x: 990, y: 295 },
+    { id: 'm2a_s10', x: 1185, y: 370 },
+  ],
+  waves: [
+    {
+      waveNumber: 1,
+      announcement: 'Mist creeps across the sunken causeway!',
+      earlyCallBonus: 20,
+      prepTime: 10,
+      groups: [
+        { enemyId: 'goblin', count: 12, interval: 0.85, delay: 0, pathId: 'causeway' },
+        { enemyId: 'wolf', count: 5, interval: 0.9, delay: 4, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 2,
+      earlyCallBonus: 24,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'dark_acolyte', count: 7, interval: 1.25, delay: 0, pathId: 'causeway' },
+        { enemyId: 'goblin', count: 12, interval: 0.7, delay: 3, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 3,
+      earlyCallBonus: 26,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'orc_knight', count: 6, interval: 1.5, delay: 0, pathId: 'causeway' },
+        { enemyId: 'shaman', count: 2, interval: 2.8, delay: 2, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 4,
+      earlyCallBonus: 30,
+      prepTime: 13,
+      groups: [
+        { enemyId: 'harpy', count: 9, interval: 0.95, delay: 0, pathId: 'causeway' },
+        { enemyId: 'wolf', count: 10, interval: 0.65, delay: 3, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 5,
+      earlyCallBonus: 32,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'wraith', count: 6, interval: 1.35, delay: 0, pathId: 'causeway' },
+        { enemyId: 'dark_acolyte', count: 8, interval: 1.1, delay: 3, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 6,
+      earlyCallBonus: 36,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'orc_knight', count: 8, interval: 1.3, delay: 0, pathId: 'causeway' },
+        { enemyId: 'shaman', count: 3, interval: 2.3, delay: 2, pathId: 'causeway' },
+        { enemyId: 'goblin', count: 18, interval: 0.5, delay: 6, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 7,
+      earlyCallBonus: 40,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'golem', count: 2, interval: 4.2, delay: 0, pathId: 'causeway' },
+        { enemyId: 'necromancer', count: 2, interval: 3.6, delay: 3, pathId: 'causeway' },
+        { enemyId: 'harpy', count: 8, interval: 0.9, delay: 6, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 8,
+      earlyCallBonus: 42,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'wraith', count: 8, interval: 1.1, delay: 0, pathId: 'causeway' },
+        { enemyId: 'shaman', count: 3, interval: 2.2, delay: 2, pathId: 'causeway' },
+        { enemyId: 'orc_knight', count: 7, interval: 1.25, delay: 4, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 9,
+      earlyCallBonus: 46,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'necromancer', count: 3, interval: 3.2, delay: 0, pathId: 'causeway' },
+        { enemyId: 'dark_acolyte', count: 12, interval: 0.9, delay: 2, pathId: 'causeway' },
+        { enemyId: 'wolf', count: 14, interval: 0.55, delay: 6, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 10,
+      earlyCallBonus: 50,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'golem', count: 3, interval: 3.8, delay: 0, pathId: 'causeway' },
+        { enemyId: 'wyvern', count: 3, interval: 2.9, delay: 2, pathId: 'causeway' },
+        { enemyId: 'shaman', count: 4, interval: 2.0, delay: 4, pathId: 'causeway' },
+      ],
+    },
+    {
+      waveNumber: 11,
+      announcement: 'Marsh Cultists surge down the Blighted Causeway!',
+      earlyCallBonus: 58,
+      prepTime: 16,
+      groups: [
+        { enemyId: 'golem', count: 3, interval: 3.5, delay: 0, pathId: 'causeway' },
+        { enemyId: 'necromancer', count: 4, interval: 2.8, delay: 2, pathId: 'causeway' },
+        { enemyId: 'wraith', count: 9, interval: 1.0, delay: 4, pathId: 'causeway' },
+        { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'causeway' },
+      ],
+    },
+  ],
+};

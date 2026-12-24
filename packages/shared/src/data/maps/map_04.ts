@@ -2,9 +2,13 @@ import type { MapDefinition } from '../../types/map.js';
 
 export const MAP_04: MapDefinition = {
   id: 'map_04',
-  order: 4,
+  order: 11,
+  regionId: 'region_04',
+  stageNumber: 2,
+  stageCode: '4-2',
   name: 'Ashen Caldera',
   subtitle: 'Crucible of Molten Stone',
+  storyDispatch: 'Volcanic fissures split the ironclad legion around an obsidian isle pulsing with magma.',
   biome: 'ashen_caldera',
   isEndless: false,
   difficulty: 4,
@@ -14,8 +18,9 @@ export const MAP_04: MapDefinition = {
   startingGold: 360,
   startingLives: 20,
   heroSpawn: { x: 990, y: 360 },
-  unlockAfter: 'map_03',
+  unlockAfter: 'map_04_a',
   worldMapPos: { x: 71, y: 36 },
+  regionPos: { x: 50, y: 62 },
   ironAllowedTowers: ['artillery', 'barracks'],
   landmark: {
     id: 'lm_map_04_magma_geyser',

@@ -1,11 +1,30 @@
 import type { EnemyId } from './enemy.js';
+import type { HeroId } from './hero.js';
 import type { TowerBaseType } from './tower.js';
+
+export type RegionId =
+  | 'region_01'
+  | 'region_02'
+  | 'region_03'
+  | 'region_04'
+  | 'region_05'
+  | 'region_rift';
 
 export type MapId =
   | 'map_01'
+  | 'map_01_b'
+  | 'map_01_c'
+  | 'map_02_a'
   | 'map_02'
+  | 'map_02_c'
+  | 'map_03_a'
   | 'map_03'
+  | 'map_03_c'
+  | 'map_04_a'
   | 'map_04'
+  | 'map_04_c'
+  | 'map_05_a'
+  | 'map_05_b'
   | 'map_05'
   | 'endless';
 
@@ -87,11 +106,41 @@ export interface MapLandmarkDefinition {
   autoInterval?: number;
 }
 
+export interface RegionDefinition {
+  id: RegionId;
+  /** 1..5 for campaign regions, 6 for the Shattered Rift */
+  order: number;
+  /** 'I'..'V' or '∞' */
+  romanNumeral: string;
+  biome: BiomeTheme;
+  isEndless: boolean;
+  name: string;
+  /** Short, punchy calamity/expedition heading */
+  eventTitle: string;
+  /** 2-3 evocative fantasy sentences describing the expedition event */
+  chronicle: string;
+  /** 1 sentence describing the Elder Seal / hero milestone upon clearing */
+  milestoneNote: string;
+  /** 0..100 continent crest pin position */
+  worldMapPos: Vec2;
+  /** Ordered stages inside this region */
+  mapIds: MapId[];
+  unlockAfterRegion: RegionId | null;
+  heroHighlightId?: HeroId;
+}
+
 export interface MapDefinition {
   id: MapId;
   order: number;
+  regionId: RegionId;
+  /** 1, 2, or 3 within its region; 1 for endless */
+  stageNumber: number;
+  /** '1-1'..'5-3' or '∞' */
+  stageCode: string;
   name: string;
   subtitle: string;
+  /** 1 crisp expedition journal sentence explaining why the battle happens here */
+  storyDispatch: string;
   biome: BiomeTheme;
   isEndless: boolean;
   /** Recommended difficulty 1..5 */
@@ -113,7 +162,7 @@ export interface MapDefinition {
   buildSlots: BuildSlot[];
   /** Handcrafted waves (for endless mode, waves 1..N serve as opening waves before procedural scaling) */
   waves: WaveDefinition[];
-  /** Prerequisite map ID to unlock in campaign (null for map_01) */
+  /** Prerequisite map ID to unlock in campaign (null for map_01 and endless) */
   unlockAfter: MapId | null;
   /** Optional interactive tactical map landmark */
   landmark?: MapLandmarkDefinition;
@@ -121,4 +170,6 @@ export interface MapDefinition {
   ironAllowedTowers?: TowerBaseType[];
   /** Normalized 0..100 continent world map coordinates */
   worldMapPos?: Vec2;
+  /** Normalized 0..100 zoomed-in Region Expedition Map coordinates */
+  regionPos: Vec2;
 }

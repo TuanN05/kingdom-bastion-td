@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS } from '../data/achievements.data.js';
 import { HEROES } from '../data/heroes.data.js';
-import { MAPS } from '../data/maps/index.js';
+import { ALL_MAP_IDS, MAPS } from '../data/maps/index.js';
 import { SELL_REFUND_RATIO, TOWERS } from '../data/towers.data.js';
 import { TECH_TREE } from '../data/techTree.data.js';
 import type { HeroId } from '../types/hero.js';
@@ -241,13 +241,12 @@ export function createDefaultSavePayload(params: {
   nowIso?: string;
 }): SavePayload {
   const nowIso = params.nowIso ?? new Date().toISOString();
-  const mapIds: MapId[] = ['map_01', 'map_02', 'map_03', 'map_04', 'map_05', 'endless'];
 
   const mapProgress = {} as SavePayload['profile']['mapProgress'];
-  for (const mapId of mapIds) {
+  for (const mapId of ALL_MAP_IDS) {
     mapProgress[mapId] = {
       mapId,
-      unlocked: mapId === 'map_01',
+      unlocked: mapId === 'map_01' || mapId === 'endless',
       completed: false,
       bestStars: 0,
       bestScore: 0,
@@ -292,6 +291,7 @@ export function createDefaultSavePayload(params: {
       },
       discoveredEnemies: [],
       unlockedAchievements: [],
+      seenRegions: [],
       tutorialCompleted: false,
     },
   };

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_LIST,
+  ALL_MAP_IDS,
   BASE_TOWER_IDS,
   CAMPAIGN_MAPS,
+  CAMPAIGN_REGIONS,
   ENEMIES,
   ENEMY_LIST,
   HEROES,
@@ -14,6 +16,9 @@ import {
   LOGICAL_WIDTH,
   MAPS,
   MAP_LIST,
+  PROLOGUE_CHRONICLE,
+  REGIONS,
+  REGION_LIST,
   SELL_REFUND_RATIO,
   SPELLS,
   SYNERGIES,
@@ -39,6 +44,7 @@ import {
   getBattleStartingGold,
   getEffectiveTowerCost,
   getEndlessEnemyHpMultiplier,
+  getMapsByRegion,
   getModeWaves,
   getSmoothPathMetadata,
   getTowerTotalInvestedCost,
@@ -195,8 +201,12 @@ describe('Economy & Tech Tree Formulas', () => {
       nowIso: '2026-01-01T00:00:00.000Z',
     });
     expect(save.version).toBe(1);
+    expect(Object.keys(save.profile.mapProgress)).toHaveLength(16);
     expect(save.profile.mapProgress.map_01.unlocked).toBe(true);
+    expect(save.profile.mapProgress.endless.unlocked).toBe(true);
+    expect(save.profile.mapProgress.map_01_b.unlocked).toBe(false);
     expect(save.profile.mapProgress.map_02.unlocked).toBe(false);
+    expect(save.profile.seenRegions).toEqual([]);
     expect(save.profile.selectedHeroId).toBe('sir_roland');
     expect(save.profile.gameplay.language).toBe('en');
   });
@@ -280,14 +290,24 @@ describe('Tower, Enemy, Hero, and Spell Data Integrity', () => {
 });
 
 describe('Maps & Endless Generator Integrity', () => {
-  it('has 5 campaign maps + 1 endless map with expected wave counts and boss', () => {
-    expect(MAP_LIST).toHaveLength(6);
-    expect(CAMPAIGN_MAPS).toHaveLength(5);
+  it('has 5 campaign regions (15 stages) + 1 Shattered Rift endless map with expected wave counts and boss', () => {
+    expect(REGION_LIST).toHaveLength(6);
+    expect(CAMPAIGN_REGIONS).toHaveLength(5);
+    expect(PROLOGUE_CHRONICLE.title).toContain('Eclipse');
+    expect(MAP_LIST).toHaveLength(16);
+    expect(ALL_MAP_IDS).toHaveLength(16);
+    expect(CAMPAIGN_MAPS).toHaveLength(15);
     expect(MAPS.map_01.waves).toHaveLength(10);
     expect(MAPS.map_02.waves).toHaveLength(11);
     expect(MAPS.map_03.waves).toHaveLength(12);
     expect(MAPS.map_04.waves).toHaveLength(13);
     expect(MAPS.map_05.waves).toHaveLength(15);
+
+    for (const region of CAMPAIGN_REGIONS) {
+      expect(region.mapIds).toHaveLength(3);
+      expect(getMapsByRegion(region.id)).toHaveLength(3);
+    }
+    expect(REGIONS.region_rift.mapIds).toEqual(['endless']);
 
     const wave15Enemies = MAPS.map_05.waves[14].groups.map((g) => g.enemyId);
     expect(wave15Enemies).toContain('boss_warlord');
@@ -464,15 +484,20 @@ describe('Smooth Organic Spline Paths & Combat Juice Events', () => {
     ]);
   });
 
-  it('keeps all 6 maps build slots at least 52px clear of smoothed paths', () => {
+  it('keeps all 16 maps build slots at least 65px clear of both raw and smoothed paths', () => {
     for (const map of MAP_LIST) {
       const smoothedPaths = map.paths.map((p) => sampleSmoothPath(p.waypoints));
       for (const slot of map.buildSlots) {
+        let minRawDist = Infinity;
         let minSmoothDist = Infinity;
+        for (const path of map.paths) {
+          minRawDist = Math.min(minRawDist, pointToPolylineDistance(slot, path.waypoints));
+        }
         for (const poly of smoothedPaths) {
           minSmoothDist = Math.min(minSmoothDist, pointToPolylineDistance(slot, poly));
         }
-        expect(minSmoothDist).toBeGreaterThanOrEqual(52);
+        expect(minRawDist).toBeGreaterThanOrEqual(65);
+        expect(minSmoothDist).toBeGreaterThanOrEqual(65);
       }
     }
   });
@@ -578,26 +603,44 @@ describe('Packages B + C: Synergies, Landmarks, Challenge Modes & Achievements',
     expect(calculateTotalEarnedStars(save.profile)).toBe(3 + 1 + 1 + 2 + 2);
   });
 
-  it('verifies interactive landmarks and worldMapPos across all maps with >= 52px slot clearance', () => {
-    const expectedKinds = [
-      'scout_windmill',
-      'bog_snare',
-      'avalanche',
-      'magma_geyser',
-      'royal_ballista',
+  it('verifies interactive landmarks, ironAllowedTowers, and unlock chain across all 16 maps', () => {
+    const flagshipLandmarks: Array<[keyof typeof MAPS, string]> = [
+      ['map_01', 'scout_windmill'],
+      ['map_01_c', 'scout_windmill'],
+      ['map_02', 'bog_snare'],
+      ['map_02_c', 'bog_snare'],
+      ['map_03', 'avalanche'],
+      ['map_03_c', 'avalanche'],
+      ['map_04', 'magma_geyser'],
+      ['map_04_c', 'magma_geyser'],
+      ['map_05_b', 'royal_ballista'],
+      ['map_05', 'royal_ballista'],
     ];
 
+    for (const [id, kind] of flagshipLandmarks) {
+      expect(MAPS[id].landmark?.kind).toBe(kind);
+    }
+
     CAMPAIGN_MAPS.forEach((map, idx) => {
-      expect(map.landmark).toBeDefined();
-      expect(map.landmark!.kind).toBe(expectedKinds[idx]);
+      expect(map.order).toBe(idx + 1);
       expect(map.ironAllowedTowers).toHaveLength(2);
       expect(map.worldMapPos).toBeDefined();
-      for (const slot of map.buildSlots) {
-        const d = Math.hypot(map.landmark!.x - slot.x, map.landmark!.y - slot.y);
-        expect(d).toBeGreaterThanOrEqual(52);
+      expect(map.regionPos).toBeDefined();
+      expect(map.storyDispatch.length).toBeGreaterThan(10);
+      if (idx === 0) {
+        expect(map.unlockAfter).toBeNull();
+      } else {
+        expect(map.unlockAfter).toBe(CAMPAIGN_MAPS[idx - 1].id);
+      }
+      if (map.landmark) {
+        for (const slot of map.buildSlots) {
+          const d = Math.hypot(map.landmark.x - slot.x, map.landmark.y - slot.y);
+          expect(d).toBeGreaterThanOrEqual(52);
+        }
       }
     });
-    expect(MAPS.endless.worldMapPos).toEqual({ x: 55, y: 22 });
+    expect(MAPS.endless.worldMapPos).toEqual({ x: 55, y: 18 });
+    expect(MAPS.endless.unlockAfter).toBeNull();
   });
 
   it('generates balanced Heroic (6-wave, 1-life) & Iron (1-mega-wave, 2-tower) modes and validates runs', () => {

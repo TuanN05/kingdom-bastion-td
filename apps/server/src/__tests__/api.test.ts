@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
+  ALL_MAP_IDS,
   createDefaultSavePayload,
   type AuthResponseDTO,
   type LeaderboardResponseDTO,
@@ -1141,6 +1142,262 @@ describe('Kingdom Bastion TD Backend API', () => {
       expect(mergeToEn.statusCode).toBe(200);
       expect(mergeToEn.json().conflict).toBe(true);
       expect(mergeToEn.json().save.profile.gameplay.language).toBe('en');
+    });
+  });
+
+  describe('5-Region × 16-Map Expansion & Legacy 6-Map Compatibility', () => {
+    async function createUser(username: string): Promise<AuthResponseDTO> {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username, password: 'Password123!' },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json<AuthResponseDTO>();
+    }
+
+    it('persists 16-map saves with seenRegions and unions seenRegions & unlock chain on OCC merge', async () => {
+      const { token, user } = await createUser('ExpeditionLeader');
+
+      // Initial save -> version 2
+      const baseSave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'pc-atlas',
+      });
+      expect(Object.keys(baseSave.profile.mapProgress)).toHaveLength(16);
+      baseSave.profile.mapProgress.map_01.completed = true;
+      baseSave.profile.mapProgress.map_01.bestStars = 3;
+      baseSave.profile.seenRegions = ['region_01'];
+
+      const put1 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: baseSave },
+      });
+      expect(put1.statusCode).toBe(200);
+      const v2: SavePayload = put1.json().save;
+      expect(v2.version).toBe(2);
+      // Completing map_01 automatically unlocks map_01_b via canonical unlockAfter chain
+      expect(v2.profile.mapProgress.map_01_b.unlocked).toBe(true);
+      expect(v2.profile.seenRegions).toEqual(['region_01']);
+
+      // Device A clears map_01_b and sees region_02 -> version 3
+      const deviceA: SavePayload = structuredClone(v2);
+      deviceA.updatedAt = new Date(Date.now() + 30_000).toISOString();
+      deviceA.profile.mapProgress.map_01_b.completed = true;
+      deviceA.profile.mapProgress.map_01_b.bestStars = 3;
+      deviceA.profile.mapProgress.map_01_b.bestWave = 10;
+      deviceA.profile.seenRegions = ['region_01', 'region_02'];
+
+      const put2 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: deviceA },
+      });
+      expect(put2.statusCode).toBe(200);
+      expect(put2.json().save.version).toBe(3);
+      expect(put2.json().save.profile.mapProgress.map_01_c.unlocked).toBe(true);
+
+      // Stale Device B (version 2) clears map_01_c and sees region_03 -> OCC merge
+      const deviceB: SavePayload = structuredClone(v2);
+      deviceB.deviceId = 'tablet-atlas';
+      deviceB.updatedAt = new Date(Date.now() + 60_000).toISOString();
+      deviceB.profile.mapProgress.map_01_c.unlocked = true;
+      deviceB.profile.mapProgress.map_01_c.completed = true;
+      deviceB.profile.mapProgress.map_01_c.bestStars = 2;
+      deviceB.profile.mapProgress.map_01_c.bestWave = 11;
+      deviceB.profile.seenRegions = ['region_01', 'region_03'];
+
+      const mergedRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: deviceB },
+      });
+      expect(mergedRes.statusCode).toBe(200);
+      const body = mergedRes.json();
+      expect(body.conflict).toBe(true);
+      expect(body.status).toBe('merged');
+      const merged: SavePayload = body.save;
+
+      expect(Object.keys(merged.profile.mapProgress)).toHaveLength(16);
+      expect(merged.profile.mapProgress.map_01_b.bestStars).toBe(3);
+      expect(merged.profile.mapProgress.map_01_c.bestStars).toBe(2);
+      // Completing map_01_c unlocks region 2's opening stage map_02_a
+      expect(merged.profile.mapProgress.map_02_a.unlocked).toBe(true);
+      expect(merged.profile.seenRegions).toEqual(['region_01', 'region_02', 'region_03']);
+      expect(merged.profile.totalStarsEarned).toBe(8);
+    });
+
+    it('accepts valid run submissions & serves leaderboards on newly added region maps', async () => {
+      const scout = await createUser('BridgeDefender');
+      const knight = await createUser('CausewayWarden');
+
+      // Valid campaign victory on map_01_b (10 waves)
+      const r1 = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${scout.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_01_b',
+          heroId: 'lyra',
+          wavesCleared: 10,
+          livesRemaining: 19,
+          score: 8800,
+          enemiesDefeated: 145,
+          goldEarned: 1750,
+          durationSeconds: 290,
+        }),
+      });
+      expect(r1.statusCode).toBe(200);
+      expect(r1.json()).toMatchObject({
+        accepted: true,
+        rank: 1,
+        starsAwarded: 3,
+        entry: { mapId: 'map_01_b', username: 'BridgeDefender', score: 8800 },
+      });
+
+      // Higher score on map_01_b from second player
+      const r2 = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${knight.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_01_b',
+          heroId: 'ignis',
+          wavesCleared: 10,
+          livesRemaining: 20,
+          score: 9400,
+          enemiesDefeated: 150,
+          goldEarned: 1820,
+          durationSeconds: 300,
+        }),
+      });
+      expect(r2.statusCode).toBe(200);
+      expect(r2.json().rank).toBe(1);
+
+      // Query leaderboard for map_01_b
+      const lb = await app.inject({
+        method: 'GET',
+        url: '/api/leaderboard/map_01_b',
+        headers: { authorization: `Bearer ${scout.token}` },
+      });
+      expect(lb.statusCode).toBe(200);
+      const lbBody = lb.json<LeaderboardResponseDTO>();
+      expect(lbBody.mapId).toBe('map_01_b');
+      expect(lbBody.totalEntries).toBe(2);
+      expect(lbBody.entries.map((e) => [e.rank, e.username, e.score])).toEqual([
+        [1, 'CausewayWarden', 9400],
+        [2, 'BridgeDefender', 8800],
+      ]);
+      expect(lbBody.playerEntry?.rank).toBe(2);
+
+      // Valid campaign victory on map_02_a (11 waves)
+      const r2a = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${knight.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_02_a',
+          heroId: 'sir_roland',
+          wavesCleared: 11,
+          livesRemaining: 16,
+          score: 9600,
+          enemiesDefeated: 160,
+          goldEarned: 1950,
+          durationSeconds: 330,
+        }),
+      });
+      expect(r2a.statusCode).toBe(200);
+      expect(r2a.json()).toMatchObject({
+        accepted: true,
+        starsAwarded: 2,
+        entry: { mapId: 'map_02_a', wavesCleared: 11 },
+      });
+
+      // Anti-cheat still rejects tampered score on new map_02_a
+      const cheated = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { authorization: `Bearer ${scout.token}` },
+        payload: makeValidCampaignRun({
+          mapId: 'map_02_a',
+          wavesCleared: 11,
+          score: 9_999_999,
+          durationSeconds: 300,
+        }),
+      });
+      expect(cheated.statusCode).toBe(422);
+      expect(cheated.json().accepted).toBe(false);
+    });
+
+    it('accepts and merges legacy 6-map save payloads without losing new 16-map progress', async () => {
+      const { token, user } = await createUser('Legacy6MapHero');
+
+      // Server already has a 16-map save at version 3 with progress on map_01_b & seenRegions
+      const modernSave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'new-client',
+      });
+      modernSave.profile.mapProgress.map_01.completed = true;
+      modernSave.profile.mapProgress.map_01.bestStars = 2;
+      modernSave.profile.mapProgress.map_01_b.unlocked = true;
+      modernSave.profile.mapProgress.map_01_b.completed = true;
+      modernSave.profile.mapProgress.map_01_b.bestStars = 3;
+      modernSave.profile.seenRegions = ['region_01', 'region_02'];
+
+      const put1 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: modernSave },
+      });
+      expect(put1.statusCode).toBe(200);
+      const put2 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: put1.json().save },
+      });
+      expect(put2.statusCode).toBe(200);
+      expect(put2.json().save.version).toBe(3);
+
+      // Build a legacy 6-map payload (only original 6 map keys, no seenRegions) at stale version 2
+      const legacyPayload = JSON.parse(JSON.stringify(modernSave));
+      legacyPayload.version = 2;
+      legacyPayload.updatedAt = new Date(Date.now() + 60_000).toISOString();
+      delete legacyPayload.profile.seenRegions;
+      const legacyKeys = new Set(['map_01', 'map_02', 'map_03', 'map_04', 'map_05', 'endless']);
+      for (const mapId of Object.keys(legacyPayload.profile.mapProgress)) {
+        if (!legacyKeys.has(mapId)) {
+          delete legacyPayload.profile.mapProgress[mapId];
+        }
+      }
+      // Legacy client improved map_01 to 3★
+      legacyPayload.profile.mapProgress.map_01.bestStars = 3;
+
+      const legacyRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: legacyPayload },
+      });
+      expect(legacyRes.statusCode).toBe(200);
+      const merged: SavePayload = legacyRes.json().save;
+      expect(legacyRes.json().conflict).toBe(true);
+      expect(legacyRes.json().status).toBe('merged');
+      // All 16 maps exist and server progress on map_01_b + seenRegions is preserved!
+      expect(Object.keys(merged.profile.mapProgress).sort()).toEqual([...ALL_MAP_IDS].sort());
+      expect(merged.profile.mapProgress.map_01.bestStars).toBe(3);
+      expect(merged.profile.mapProgress.map_01_b.bestStars).toBe(3);
+      expect(merged.profile.mapProgress.map_01_c.unlocked).toBe(true);
+      expect(merged.profile.seenRegions).toEqual(['region_01', 'region_02']);
     });
   });
 });

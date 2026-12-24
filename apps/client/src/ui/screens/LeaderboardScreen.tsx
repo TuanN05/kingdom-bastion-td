@@ -102,8 +102,8 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({
         </div>
       </header>
 
-      <nav className="shrink-0 overflow-x-auto border-b border-amber-500/20 bg-black/30 px-3 py-2 safe-left safe-right">
-        <div className="mx-auto flex max-w-5xl items-center gap-1.5">
+      <nav className="shrink-0 overflow-x-auto kb-scroll border-b border-amber-500/20 bg-black/30 px-3 py-2 safe-left safe-right">
+        <div className="mx-auto flex max-w-6xl items-center gap-1.5">
           {MAP_LIST.map((map) => {
             const active = selectedMapId === map.id;
             const loc = getMapText(map.id);
@@ -121,7 +121,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({
                     : 'border border-amber-500/25 bg-stone-900/75 text-amber-200/80 hover:border-amber-400/60'
                 }`}
               >
-                {map.isEndless ? `∞ ${loc.name}` : `${map.order}. ${loc.name}`}
+                {map.isEndless ? `∞ ${loc.name}` : `${map.stageCode} · ${loc.name}`}
               </button>
             );
           })}

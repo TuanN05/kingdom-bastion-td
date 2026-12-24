@@ -29,6 +29,7 @@ export const App: React.FC = () => {
   const [screen, setScreen] = useState<ScreenName>('title');
   const [previousScreen, setPreviousScreen] = useState<ScreenName>('title');
   const [activeMapId, setActiveMapId] = useState<MapId>('map_01');
+  const [worldMapStartInRegion, setWorldMapStartInRegion] = useState(false);
   const [activeGameMode, setActiveGameMode] = useState<GameMode>('campaign');
   const [leaderboardMapId, setLeaderboardMapId] = useState<MapId>('map_01');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -156,7 +157,10 @@ export const App: React.FC = () => {
     <div className="relative h-full w-full overflow-hidden bg-[#120e0a]">
       {screen === 'title' && (
         <TitleScreen
-          onPlayCampaign={() => navigateTo('world_map')}
+          onPlayCampaign={() => {
+            setWorldMapStartInRegion(false);
+            navigateTo('world_map');
+          }}
           onPlayEndless={() => handleStartBattle('endless', 'campaign')}
           onOpenTechTree={() => navigateTo('tech_tree')}
           onOpenCodex={() => navigateTo('codex')}
@@ -179,6 +183,7 @@ export const App: React.FC = () => {
       {screen === 'world_map' && (
         <WorldMapScreen
           initialMapId={activeMapId}
+          startInRegion={worldMapStartInRegion}
           onStartBattle={handleStartBattle}
           onOpenTechTree={() => navigateTo('tech_tree')}
           onOpenCodex={() => navigateTo('codex')}
@@ -196,7 +201,10 @@ export const App: React.FC = () => {
           mapId={activeMapId}
           mode={activeGameMode}
           audio={audio}
-          onExitToMap={() => navigateTo('world_map')}
+          onExitToMap={() => {
+            setWorldMapStartInRegion(true);
+            navigateTo('world_map');
+          }}
           onOpenTechTree={() => navigateTo('tech_tree')}
           onOpenSettings={() => setSettingsOpen(true)}
           onLaunchMap={handleStartBattle}
@@ -228,6 +236,7 @@ export const App: React.FC = () => {
           screen === 'battle'
             ? () => {
                 setSettingsOpen(false);
+                setWorldMapStartInRegion(true);
                 navigateTo('world_map');
               }
             : undefined

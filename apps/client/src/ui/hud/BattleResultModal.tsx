@@ -25,6 +25,8 @@ interface BattleResultModalProps {
   result: BattleEndedEvent;
   mapName: string;
   isEndless: boolean;
+  regionCleared?: boolean;
+  regionName?: string;
   nextMapId: MapId | null;
   submittingRun: boolean;
   submitResult: SubmitRunResponseDTO | null;
@@ -39,6 +41,8 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
   result,
   mapName,
   isEndless,
+  regionCleared = false,
+  regionName,
   nextMapId,
   submittingRun,
   submitResult,
@@ -73,6 +77,15 @@ export const BattleResultModal: React.FC<BattleResultModalProps> = ({
           <p className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-amber-200/75">
             {mapName}
           </p>
+          {regionCleared && (
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/75 bg-emerald-950/75 px-3 py-1 text-xs font-black uppercase tracking-wider text-emerald-200 shadow-lg">
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+              <span>
+                {t('atlas.regionComplete')}
+                {regionName ? ` · ${regionName}` : ''}
+              </span>
+            </div>
+          )}
         </div>
 
         {!isEndless && (

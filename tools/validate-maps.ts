@@ -5,6 +5,8 @@ import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   MAP_LIST,
+  MAPS,
+  REGIONS,
   generateEndlessWave,
   getModeWaves,
   getSmoothPathMetadata,
@@ -15,8 +17,8 @@ import {
 
 const MIN_SLOT_SPACING = 72;
 const MIN_LANDMARK_SLOT_CLEARANCE = 52;
-const MIN_ROAD_CLEARANCE = 44;
-const MIN_SMOOTH_ROAD_CLEARANCE = 52;
+const MIN_ROAD_CLEARANCE = 65;
+const MIN_SMOOTH_ROAD_CLEARANCE = 65;
 const MAX_ROAD_DISTANCE = 170;
 const MIN_BUILD_SLOTS = 8;
 const MAX_BUILD_SLOTS = 12;
@@ -56,6 +58,19 @@ export function validateMap(map: MapDefinition): {
 
   if (map.width !== LOGICAL_WIDTH || map.height !== LOGICAL_HEIGHT) {
     errors.push(`Map ${map.id} must be ${LOGICAL_WIDTH}x${LOGICAL_HEIGHT}, got ${map.width}x${map.height}`);
+  }
+
+  const region = REGIONS[map.regionId];
+  if (!region) {
+    errors.push(`Map ${map.id} references unknown regionId "${map.regionId}"`);
+  } else if (!region.mapIds.includes(map.id)) {
+    errors.push(`Map ${map.id} is not listed in REGIONS["${map.regionId}"].mapIds`);
+  }
+  if (map.unlockAfter !== null && !MAPS[map.unlockAfter]) {
+    errors.push(`Map ${map.id} references unknown unlockAfter "${map.unlockAfter}"`);
+  }
+  if (map.regionPos.x < 5 || map.regionPos.x > 95 || map.regionPos.y < 10 || map.regionPos.y > 90) {
+    errors.push(`Map ${map.id} regionPos (${map.regionPos.x}, ${map.regionPos.y}) out of expected 0..100 pin bounds`);
   }
 
   // Validate paths & build smoothed metadata
@@ -287,7 +302,7 @@ function main(): void {
 
     if (res.errors.length === 0) {
       console.log(
-        `[PASS] ${map.id.padEnd(8)} | ${map.name.padEnd(17)} | paths=${map.paths.length} | slots=${String(map.buildSlots.length).padStart(2)} | waves=${String(map.waves.length).padStart(2)}${map.isEndless ? '+' : ' '} | slotSpacing>=${minSlotDist.toFixed(0)}px | rawDist>=${res.minRawRoadDist.toFixed(0)}px | smoothDist>=${res.minSmoothRoadDist.toFixed(0)}px | maxTurn=${res.maxSmoothTurnDeg.toFixed(1)}deg`,
+        `[PASS] ${map.id.padEnd(9)} (${map.stageCode.padEnd(3)}) | ${map.name.padEnd(23)} | paths=${map.paths.length} | slots=${String(map.buildSlots.length).padStart(2)} | waves=${String(map.waves.length).padStart(2)}${map.isEndless ? '+' : ' '} | slotSpacing>=${minSlotDist.toFixed(0)}px | rawDist>=${res.minRawRoadDist.toFixed(0)}px | smoothDist>=${res.minSmoothRoadDist.toFixed(0)}px | maxTurn=${res.maxSmoothTurnDeg.toFixed(1)}deg`,
       );
     } else {
       console.error(`[FAIL] ${map.id} (${map.name}):`);

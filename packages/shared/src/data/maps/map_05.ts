@@ -2,9 +2,13 @@ import type { MapDefinition } from '../../types/map.js';
 
 export const MAP_05: MapDefinition = {
   id: 'map_05',
-  order: 5,
+  order: 15,
+  regionId: 'region_05',
+  stageNumber: 3,
+  stageCode: '5-3',
   name: 'Obsidian Bastion',
   subtitle: 'Throne of the Siege Warlord',
+  storyDispatch: 'Malakor leads his honor guard personally in the climactic battle beneath the Obsidian Eclipse.',
   biome: 'obsidian_bastion',
   isEndless: false,
   difficulty: 5,
@@ -14,8 +18,9 @@ export const MAP_05: MapDefinition = {
   startingGold: 420,
   startingLives: 20,
   heroSpawn: { x: 960, y: 360 },
-  unlockAfter: 'map_04',
+  unlockAfter: 'map_05_b',
   worldMapPos: { x: 86, y: 60 },
+  regionPos: { x: 80, y: 54 },
   ironAllowedTowers: ['mage', 'artillery'],
   landmark: {
     id: 'lm_map_05_royal_ballista',

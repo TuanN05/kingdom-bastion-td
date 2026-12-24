@@ -2,9 +2,13 @@ import type { MapDefinition } from '../../types/map.js';
 
 export const MAP_03: MapDefinition = {
   id: 'map_03',
-  order: 3,
+  order: 8,
+  regionId: 'region_03',
+  stageNumber: 2,
+  stageCode: '3-2',
   name: 'Frostpeak Pass',
   subtitle: 'Switchbacks of the Frozen Ridge',
+  storyDispatch: 'Wraiths and flying drakes test both the high frozen ridge and the winding lower switchbacks.',
   biome: 'frostpeak_pass',
   isEndless: false,
   difficulty: 3,
@@ -14,8 +18,9 @@ export const MAP_03: MapDefinition = {
   startingGold: 330,
   startingLives: 20,
   heroSpawn: { x: 980, y: 480 },
-  unlockAfter: 'map_02',
+  unlockAfter: 'map_03_a',
   worldMapPos: { x: 52, y: 66 },
+  regionPos: { x: 50, y: 44 },
   ironAllowedTowers: ['archer', 'mage'],
   landmark: {
     id: 'lm_map_03_avalanche',

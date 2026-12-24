@@ -30,6 +30,7 @@ import {
   HERO_LIST,
   HEROES,
   isHeroUnlocked,
+  REGIONS,
   SPELL_LIST,
   SYNERGIES,
   SYNERGY_LIST,
@@ -39,6 +40,7 @@ import {
   type EnemyId,
   type HeroId,
   type MapLandmarkKind,
+  type RegionId,
   type TowerBaseType,
   type TowerDefinition,
   type TowerId,
@@ -47,7 +49,7 @@ import {
   getEnemyText as getEnemyTextForLang,
   getHeroText as getHeroTextForLang,
   getLandmarkText as getLandmarkTextForLang,
-  getMapText as getMapTextForLang,
+  getRegionText as getRegionTextForLang,
   getSpellText as getSpellTextForLang,
   getSynergyText as getSynergyTextForLang,
   getTowerText as getTowerTextForLang,
@@ -238,7 +240,7 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
     getTowerText,
     getHeroText,
     getEnemyText,
-    getMapText,
+    getRegionText,
     getLandmarkText,
     getSynergyText,
     getSpellText,
@@ -331,15 +333,28 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
     });
   }, [q]);
 
-  const landmarksList = useMemo(
-    () =>
-      CAMPAIGN_MAPS.filter((m) => Boolean(m.landmark)).map((m) => ({
-        mapId: m.id,
-        mapOrder: m.order,
-        landmark: m.landmark!,
-      })),
-    [],
-  );
+  // Deduplicate the 5 iconic interactive landmarks by kind, showing their Region
+  const landmarksList = useMemo(() => {
+    const seen = new Set<MapLandmarkKind>();
+    const unique: Array<{
+      regionId: RegionId;
+      regionOrder: number;
+      romanNumeral: string;
+      landmark: NonNullable<(typeof CAMPAIGN_MAPS)[number]['landmark']>;
+    }> = [];
+    for (const m of CAMPAIGN_MAPS) {
+      if (!m.landmark || seen.has(m.landmark.kind)) continue;
+      seen.add(m.landmark.kind);
+      const reg = REGIONS[m.regionId];
+      unique.push({
+        regionId: m.regionId,
+        regionOrder: reg?.order ?? 1,
+        romanNumeral: reg?.romanNumeral ?? 'I',
+        landmark: m.landmark,
+      });
+    }
+    return unique;
+  }, []);
 
   const filteredSpells = useMemo(() => {
     if (!q) return SPELL_LIST;
@@ -360,15 +375,15 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
     return landmarksList.filter((item) => {
       const enLm = getLandmarkTextForLang(item.landmark.kind, 'en');
       const viLm = getLandmarkTextForLang(item.landmark.kind, 'vi');
-      const enMap = getMapTextForLang(item.mapId, 'en');
-      const viMap = getMapTextForLang(item.mapId, 'vi');
+      const enReg = getRegionTextForLang(item.regionId, 'en');
+      const viReg = getRegionTextForLang(item.regionId, 'vi');
       return (
         enLm.name.toLowerCase().includes(q) ||
         enLm.description.toLowerCase().includes(q) ||
         viLm.name.toLowerCase().includes(q) ||
         viLm.description.toLowerCase().includes(q) ||
-        enMap.name.toLowerCase().includes(q) ||
-        viMap.name.toLowerCase().includes(q)
+        enReg.name.toLowerCase().includes(q) ||
+        viReg.name.toLowerCase().includes(q)
       );
     });
   }, [q, landmarksList]);
@@ -1456,13 +1471,13 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
                   {t('codex.landmarksSection')} ({filteredLandmarks.length})
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {filteredLandmarks.map(({ mapId, mapOrder, landmark }) => {
+                  {filteredLandmarks.map(({ regionId, romanNumeral, landmark }) => {
                     const meta = LANDMARK_ASSETS[landmark.kind];
                     const lmLoc = getLandmarkText(landmark.kind);
-                    const mapLoc = getMapText(mapId);
+                    const regLoc = getRegionText(regionId);
                     return (
                       <article
-                        key={landmark.id}
+                        key={landmark.kind}
                         className="kb-panel flex flex-col justify-between rounded-2xl p-3.5"
                       >
                         <div>
@@ -1478,7 +1493,7 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
                             <div className="min-w-0 flex-1">
                               <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-amber-300/80">
                                 <MapPin className="h-3 w-3" />
-                                {isVi ? `Màn ${mapOrder}` : `Stage ${mapOrder}`} · {mapLoc.name}
+                                {romanNumeral} · {regLoc.name}
                               </div>
                               <h3 className="font-display text-sm font-black text-amber-100">
                                 {lmLoc.name}

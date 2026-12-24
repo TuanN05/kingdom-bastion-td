@@ -8,6 +8,7 @@ import {
   type EnemyId,
   type HeroId,
   type MapId,
+  type RegionId,
   type RemoteConfigDTO,
   type SavePayload,
   type SubmitRunRequestDTO,
@@ -49,7 +50,9 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
     const a = local.profile.mapProgress[id];
     const b = remote.profile.mapProgress[id];
     const bestStars = Math.max(a?.bestStars ?? 0, b?.bestStars ?? 0) as 0 | 1 | 2 | 3;
-    const unlocked = Boolean(a?.unlocked || b?.unlocked || id === 'map_01');
+    const unlocked = Boolean(
+      a?.unlocked || b?.unlocked || id === 'map_01' || mapDef.isEndless,
+    );
     const completed = Boolean(a?.completed || b?.completed);
 
     mergedMapProgress[id] = {
@@ -84,6 +87,13 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
     new Set<AchievementId>([
       ...(local.profile.unlockedAchievements ?? []),
       ...(remote.profile.unlockedAchievements ?? []),
+    ]),
+  );
+
+  const seenRegions = Array.from(
+    new Set<RegionId>([
+      ...(local.profile.seenRegions ?? []),
+      ...(remote.profile.seenRegions ?? []),
     ]),
   );
 
@@ -153,6 +163,7 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
       },
       discoveredEnemies,
       unlockedAchievements,
+      seenRegions,
       tutorialCompleted: Boolean(
         local.profile.tutorialCompleted || remote.profile.tutorialCompleted,
       ),

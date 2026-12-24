@@ -106,6 +106,16 @@
   "hero.ignis": "/assets/units/hero_ignis.png",
   "proj.fireball": "/assets/projectiles/fireball.png",
   "vfx.phoenix": "/assets/heroes/phoenix.png",
+  "map.map_01_b": "/assets/maps/map_01_b.png",
+  "map.map_01_c": "/assets/maps/map_01_c.png",
+  "map.map_02_a": "/assets/maps/map_02_a.png",
+  "map.map_02_c": "/assets/maps/map_02_c.png",
+  "map.map_03_a": "/assets/maps/map_03_a.png",
+  "map.map_03_c": "/assets/maps/map_03_c.png",
+  "map.map_04_a": "/assets/maps/map_04_a.png",
+  "map.map_04_c": "/assets/maps/map_04_c.png",
+  "map.map_05_a": "/assets/maps/map_05_a.png",
+  "map.map_05_b": "/assets/maps/map_05_b.png",
   "spritesheets": {
     "hero.sir_roland": {
       "url": "/assets/sheets/hero_sir_roland.png",

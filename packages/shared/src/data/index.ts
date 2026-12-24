@@ -5,4 +5,5 @@ export * from './spells.data.js';
 export * from './synergies.data.js';
 export * from './achievements.data.js';
 export * from './techTree.data.js';
+export * from './regions.data.js';
 export * from './maps/index.js';

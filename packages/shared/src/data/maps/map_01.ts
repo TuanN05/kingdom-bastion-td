@@ -3,8 +3,12 @@ import type { MapDefinition } from '../../types/map.js';
 export const MAP_01: MapDefinition = {
   id: 'map_01',
   order: 1,
+  regionId: 'region_01',
+  stageNumber: 1,
+  stageCode: '1-1',
   name: 'Emerald Valley',
   subtitle: 'The Outer Watch',
+  storyDispatch: 'Frontier watchtowers light the signal fires as Goblin raiders spill into the valley road.',
   biome: 'emerald_valley',
   isEndless: false,
   difficulty: 1,
@@ -16,6 +20,7 @@ export const MAP_01: MapDefinition = {
   heroSpawn: { x: 1020, y: 360 },
   unlockAfter: null,
   worldMapPos: { x: 16, y: 64 },
+  regionPos: { x: 20, y: 58 },
   ironAllowedTowers: ['archer', 'barracks'],
   landmark: {
     id: 'lm_map_01_windmill',

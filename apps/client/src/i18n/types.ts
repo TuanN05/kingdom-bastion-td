@@ -7,6 +7,7 @@ import type {
   LanguageCode as SharedLanguageCode,
   MapId,
   MapLandmarkKind,
+  RegionId,
   SpellId,
   TechBranchId,
   TechNodeId,
@@ -55,9 +56,24 @@ export interface LocalizedMapText {
   name: string;
   subtitle: string;
   description: string;
+  storyDispatch: string;
   biome: BiomeTheme;
   biomeLabel: string;
   landmark?: LocalizedLandmarkText;
+}
+
+export interface LocalizedRegionText {
+  id: RegionId;
+  name: string;
+  eventTitle: string;
+  chronicle: string;
+  milestoneNote: string;
+}
+
+export interface LocalizedPrologueText {
+  title: string;
+  subtitle: string;
+  summary: string;
 }
 
 export interface LocalizedSynergyText {

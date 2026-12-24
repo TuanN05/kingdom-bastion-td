@@ -1,22 +1,44 @@
 import { z } from 'zod';
-import type {
-  AchievementId,
-  EnemyId,
-  GameMode,
-  HeroId,
-  MapId,
-  SavePayload,
-  TechNodeId,
+import {
+  ALL_MAP_IDS,
+  type AchievementId,
+  type EnemyId,
+  type GameMode,
+  type HeroId,
+  type MapId,
+  type MapProgress,
+  type RegionId,
+  type SavePayload,
+  type TechNodeId,
 } from '@kingdom-bastion/shared';
 
 export const MAP_IDS = [
   'map_01',
+  'map_01_b',
+  'map_01_c',
+  'map_02_a',
   'map_02',
+  'map_02_c',
+  'map_03_a',
   'map_03',
+  'map_03_c',
+  'map_04_a',
   'map_04',
+  'map_04_c',
+  'map_05_a',
+  'map_05_b',
   'map_05',
   'endless',
 ] as const satisfies readonly MapId[];
+
+export const REGION_IDS = [
+  'region_01',
+  'region_02',
+  'region_03',
+  'region_04',
+  'region_05',
+  'region_rift',
+] as const satisfies readonly RegionId[];
 
 export const HERO_IDS = ['sir_roland', 'lyra', 'ignis'] as const satisfies readonly HeroId[];
 
@@ -70,6 +92,7 @@ export const TECH_NODE_IDS = [
 ] as const satisfies readonly TechNodeId[];
 
 export const mapIdSchema = z.enum(MAP_IDS);
+export const regionIdSchema = z.enum(REGION_IDS);
 export const heroIdSchema = z.enum(HERO_IDS);
 export const enemyIdSchema = z.enum(ENEMY_IDS);
 export const achievementIdSchema = z.enum(ACHIEVEMENT_IDS);
@@ -156,6 +179,21 @@ const DEFAULT_IGNIS_PROGRESS = {
   xp: 0,
 };
 
+function createDefaultMapProgress(mapId: MapId): MapProgress {
+  return {
+    mapId,
+    unlocked: mapId === 'map_01' || mapId === 'endless',
+    completed: false,
+    bestStars: 0,
+    bestScore: 0,
+    bestWave: 0,
+    bestLivesLeft: 0,
+    playCount: 0,
+    heroicCleared: false,
+    ironCleared: false,
+  };
+}
+
 export const savePayloadSchema: z.ZodType<SavePayload, z.ZodTypeDef, unknown> = z
   .object({
     version: z.number().int().min(1),
@@ -171,12 +209,24 @@ export const savePayloadSchema: z.ZodType<SavePayload, z.ZodTypeDef, unknown> = 
       totalGamesPlayed: z.number().int().min(0),
       unlockedTechNodes: z.array(techNodeIdSchema),
       mapProgress: z.object({
+        // Original 6 maps remain required
         map_01: mapProgressSchema,
         map_02: mapProgressSchema,
         map_03: mapProgressSchema,
         map_04: mapProgressSchema,
         map_05: mapProgressSchema,
         endless: mapProgressSchema,
+        // 10 new companion region maps are optional on input for 100% backward compatibility with legacy 6-map payloads
+        map_01_b: mapProgressSchema.optional(),
+        map_01_c: mapProgressSchema.optional(),
+        map_02_a: mapProgressSchema.optional(),
+        map_02_c: mapProgressSchema.optional(),
+        map_03_a: mapProgressSchema.optional(),
+        map_03_c: mapProgressSchema.optional(),
+        map_04_a: mapProgressSchema.optional(),
+        map_04_c: mapProgressSchema.optional(),
+        map_05_a: mapProgressSchema.optional(),
+        map_05_b: mapProgressSchema.optional(),
       }),
       heroProgress: z.object({
         sir_roland: heroProgressSchema,
@@ -188,20 +238,30 @@ export const savePayloadSchema: z.ZodType<SavePayload, z.ZodTypeDef, unknown> = 
       gameplay: gameplaySettingsSchema,
       discoveredEnemies: z.array(enemyIdSchema).optional(),
       unlockedAchievements: z.array(achievementIdSchema).optional(),
+      seenRegions: z.array(regionIdSchema).optional(),
       tutorialCompleted: z.boolean().optional(),
     }),
   })
-  .transform((payload): SavePayload => ({
-    ...payload,
-    profile: {
-      ...payload.profile,
-      heroProgress: {
-        sir_roland: payload.profile.heroProgress.sir_roland,
-        lyra: payload.profile.heroProgress.lyra,
-        ignis: payload.profile.heroProgress.ignis ?? { ...DEFAULT_IGNIS_PROGRESS },
+  .transform((payload): SavePayload => {
+    const rawMaps = payload.profile.mapProgress as Partial<Record<MapId, MapProgress>>;
+    const fullMapProgress = {} as Record<MapId, MapProgress>;
+    for (const mapId of ALL_MAP_IDS) {
+      fullMapProgress[mapId] = rawMaps[mapId] ?? createDefaultMapProgress(mapId);
+    }
+
+    return {
+      ...payload,
+      profile: {
+        ...payload.profile,
+        mapProgress: fullMapProgress,
+        heroProgress: {
+          sir_roland: payload.profile.heroProgress.sir_roland,
+          lyra: payload.profile.heroProgress.lyra,
+          ignis: payload.profile.heroProgress.ignis ?? { ...DEFAULT_IGNIS_PROGRESS },
+        },
       },
-    },
-  }));
+    };
+  });
 
 export const saveSyncRequestSchema = z.union([
   z.object({ save: savePayloadSchema }),

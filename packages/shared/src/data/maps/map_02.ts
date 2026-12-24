@@ -2,9 +2,13 @@ import type { MapDefinition } from '../../types/map.js';
 
 export const MAP_02: MapDefinition = {
   id: 'map_02',
-  order: 2,
+  order: 5,
+  regionId: 'region_02',
+  stageNumber: 2,
+  stageCode: '2-2',
   name: 'Misty Marsh',
   subtitle: 'Twin Bridges of Mire',
+  storyDispatch: 'Cultists and beasts converge from twin bog trails toward the central plank crossing.',
   biome: 'misty_marsh',
   isEndless: false,
   difficulty: 2,
@@ -14,8 +18,9 @@ export const MAP_02: MapDefinition = {
   startingGold: 300,
   startingLives: 20,
   heroSpawn: { x: 860, y: 360 },
-  unlockAfter: 'map_01',
+  unlockAfter: 'map_02_a',
   worldMapPos: { x: 33, y: 38 },
+  regionPos: { x: 50, y: 40 },
   ironAllowedTowers: ['mage', 'barracks'],
   landmark: {
     id: 'lm_map_02_bog_snare',

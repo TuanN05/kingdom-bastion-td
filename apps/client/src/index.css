@@ -425,6 +425,51 @@ html[lang='vi'] .font-display {
   }
 }
 
+/* Bulletproof 2-Level World Map Atlas Split (PC 1920/1280 & Android Landscape 844x390) */
+.kb-atlas-split {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 768px) {
+  .kb-atlas-split {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 370px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .kb-atlas-split {
+    grid-template-columns: minmax(0, 1fr) minmax(350px, 430px);
+  }
+}
+
+@keyframes kb-beacon-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7), 0 8px 20px rgba(0, 0, 0, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 11px rgba(251, 191, 36, 0), 0 8px 20px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.animate-kb-beacon {
+  animation: kb-beacon-pulse 2s ease-in-out infinite;
+}
+
+.kb-parchment-modal {
+  background: linear-gradient(180deg, rgba(44, 33, 22, 0.98) 0%, rgba(25, 18, 13, 0.99) 100%);
+  border: 2px solid rgba(251, 191, 36, 0.68);
+  box-shadow:
+    inset 0 0 36px rgba(217, 119, 6, 0.14),
+    inset 0 1px 0 rgba(254, 243, 199, 0.25),
+    0 18px 48px rgba(0, 0, 0, 0.82);
+}
+
 /* Compact Landscape Mobile Adjustments (e.g. 844x390 Android) */
 @media (max-height: 460px) {
   .kb-compact-text {

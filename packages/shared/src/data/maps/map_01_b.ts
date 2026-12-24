@@ -1,0 +1,148 @@
+import type { MapDefinition } from '../../types/map.js';
+
+export const MAP_01_B: MapDefinition = {
+  id: 'map_01_b',
+  order: 2,
+  regionId: 'region_01',
+  stageNumber: 2,
+  stageCode: '1-2',
+  name: 'Emerald Bridge',
+  subtitle: 'Stone Crossing',
+  storyDispatch: 'Wolf packs and raiders rush the arched river bridge guarding the eastern farmlands.',
+  biome: 'emerald_valley',
+  isEndless: false,
+  difficulty: 1,
+  width: 1280,
+  height: 720,
+  backgroundKey: 'map.map_01_b',
+  startingGold: 280,
+  startingLives: 20,
+  heroSpawn: { x: 1015, y: 480 },
+  unlockAfter: 'map_01',
+  worldMapPos: { x: 19, y: 58 },
+  regionPos: { x: 50, y: 42 },
+  ironAllowedTowers: ['archer', 'mage'],
+  paths: [
+    {
+      id: 'bridge_road',
+      waypoints: [
+        { x: 0, y: 480 },
+        { x: 340, y: 480 },
+        { x: 470, y: 220 },
+        { x: 790, y: 220 },
+        { x: 910, y: 480 },
+        { x: 1110, y: 480 },
+        { x: 1280, y: 320 },
+      ],
+    },
+  ],
+  buildSlots: [
+    { id: 'm1b_s1', x: 180, y: 385 },
+    { id: 'm1b_s2', x: 180, y: 575 },
+    { id: 'm1b_s3', x: 305, y: 290 },
+    { id: 'm1b_s4', x: 485, y: 365 },
+    { id: 'm1b_s5', x: 630, y: 125 },
+    { id: 'm1b_s6', x: 630, y: 325 },
+    { id: 'm1b_s7', x: 775, y: 365 },
+    { id: 'm1b_s8', x: 960, y: 290 },
+    { id: 'm1b_s9', x: 1020, y: 575 },
+    { id: 'm1b_s10', x: 1165, y: 265 },
+  ],
+  waves: [
+    {
+      waveNumber: 1,
+      announcement: 'Raiders rush the stone crossing!',
+      earlyCallBonus: 18,
+      prepTime: 10,
+      groups: [{ enemyId: 'goblin', count: 10, interval: 1.0, delay: 0, pathId: 'bridge_road' }],
+    },
+    {
+      waveNumber: 2,
+      earlyCallBonus: 20,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'wolf', count: 6, interval: 0.9, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'goblin', count: 10, interval: 0.85, delay: 4, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 3,
+      earlyCallBonus: 25,
+      prepTime: 12,
+      groups: [
+        { enemyId: 'orc_knight', count: 4, interval: 1.9, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'goblin', count: 12, interval: 0.75, delay: 2, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 4,
+      earlyCallBonus: 25,
+      prepTime: 13,
+      groups: [
+        { enemyId: 'wolf', count: 11, interval: 0.65, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'dark_acolyte', count: 5, interval: 1.4, delay: 4, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 5,
+      earlyCallBonus: 30,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'harpy', count: 7, interval: 1.15, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'orc_knight', count: 6, interval: 1.6, delay: 3, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 6,
+      earlyCallBonus: 30,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'shaman', count: 2, interval: 2.8, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'orc_knight', count: 6, interval: 1.5, delay: 1, pathId: 'bridge_road' },
+        { enemyId: 'goblin', count: 16, interval: 0.55, delay: 5, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 7,
+      earlyCallBonus: 35,
+      prepTime: 14,
+      groups: [
+        { enemyId: 'harpy', count: 10, interval: 0.95, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'dark_acolyte', count: 8, interval: 1.2, delay: 3, pathId: 'bridge_road' },
+        { enemyId: 'wolf', count: 10, interval: 0.6, delay: 7, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 8,
+      earlyCallBonus: 40,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'golem', count: 2, interval: 4.5, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'shaman', count: 3, interval: 2.4, delay: 2, pathId: 'bridge_road' },
+        { enemyId: 'orc_knight', count: 6, interval: 1.4, delay: 5, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 9,
+      earlyCallBonus: 45,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'harpy', count: 11, interval: 0.85, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'golem', count: 2, interval: 4.2, delay: 2, pathId: 'bridge_road' },
+        { enemyId: 'dark_acolyte', count: 9, interval: 1.0, delay: 5, pathId: 'bridge_road' },
+      ],
+    },
+    {
+      waveNumber: 10,
+      announcement: 'Warband Charge across Emerald Bridge!',
+      earlyCallBonus: 55,
+      prepTime: 15,
+      groups: [
+        { enemyId: 'golem', count: 3, interval: 3.8, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'orc_knight', count: 9, interval: 1.15, delay: 1.5, pathId: 'bridge_road' },
+        { enemyId: 'shaman', count: 4, interval: 2.2, delay: 3, pathId: 'bridge_road' },
+        { enemyId: 'harpy', count: 10, interval: 0.85, delay: 6, pathId: 'bridge_road' },
+      ],
+    },
+  ],
+};

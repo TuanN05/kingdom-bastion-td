@@ -1,4 +1,6 @@
 import {
+  ALL_MAP_IDS,
+  MAPS,
   calculateTotalEarnedStars,
   canUnlockTechNode,
   createDefaultSavePayload,
@@ -8,13 +10,15 @@ import {
   type HeroId,
   type HeroProgress,
   type MapId,
+  type MapProgress,
+  type RegionId,
   type SavePayload,
   type SaveSyncResponseDTO,
   type TechNodeId,
 } from '@kingdom-bastion/shared';
 import type { AppDatabase } from '../db/database.js';
 import type { AuthenticatedUser } from '../middleware/authGuard.js';
-import { HERO_IDS, MAP_IDS } from '../schemas/validation.js';
+import { HERO_IDS } from '../schemas/validation.js';
 
 interface SaveRow {
   user_id: string;
@@ -33,14 +37,6 @@ export interface SaveGetResult {
 export interface SavePutResult extends SaveSyncResponseDTO {
   conflict: boolean;
 }
-
-const CAMPAIGN_CHAIN: ReadonlyArray<[MapId, MapId]> = [
-  ['map_01', 'map_02'],
-  ['map_02', 'map_03'],
-  ['map_03', 'map_04'],
-  ['map_04', 'map_05'],
-  ['map_05', 'endless'],
-];
 
 function parseIsoTimestamp(iso: string): number {
   const parsed = Date.parse(iso);
@@ -74,23 +70,58 @@ function defaultHeroProgress(heroId: HeroId, totalStarsEarned: number): HeroProg
   };
 }
 
+function defaultMapProgress(mapId: MapId): MapProgress {
+  return {
+    mapId,
+    unlocked: mapId === 'map_01' || mapId === 'endless',
+    completed: false,
+    bestStars: 0,
+    bestScore: 0,
+    bestWave: 0,
+    bestLivesLeft: 0,
+    playCount: 0,
+    heroicCleared: false,
+    ironCleared: false,
+  };
+}
+
+function applyUnlockChain(mapProgress: Record<MapId, MapProgress>): void {
+  mapProgress.map_01.unlocked = true;
+  mapProgress.endless.unlocked = true;
+  for (const mapId of ALL_MAP_IDS) {
+    const prereq = MAPS[mapId].unlockAfter;
+    if (prereq && mapProgress[prereq]?.completed) {
+      mapProgress[mapId].unlocked = true;
+    }
+  }
+}
+
 /**
- * Normalizes a SavePayload's user identity and backfills any optional Package B+C fields
- * so legacy DB rows (e.g. 2-hero saves missing `ignis`, `discoveredEnemies`, etc.) upgrade seamlessly.
+ * Normalizes a SavePayload's user identity and backfills any optional expansion fields
+ * (16-map mapProgress, `ignis`, `discoveredEnemies`, `unlockedAchievements`, `seenRegions`,
+ * `tutorialCompleted`, `heroicCleared`, `ironCleared`) so legacy 6-map / 2-hero DB rows
+ * upgrade seamlessly.
  */
 function normalizeSavePayload(save: SavePayload, user: AuthenticatedUser): SavePayload {
+  const rawMaps = save.profile.mapProgress as Partial<Record<MapId, MapProgress>>;
   const normalizedMapProgress = {} as SavePayload['profile']['mapProgress'];
-  for (const mapId of MAP_IDS) {
-    const mp = save.profile.mapProgress[mapId];
-    normalizedMapProgress[mapId] = {
-      ...mp,
-      heroicCleared: Boolean(mp.heroicCleared),
-      ironCleared: Boolean(mp.ironCleared),
-    };
+  for (const mapId of ALL_MAP_IDS) {
+    const mp = rawMaps[mapId];
+    normalizedMapProgress[mapId] = mp
+      ? {
+          ...mp,
+          mapId,
+          unlocked: mapId === 'map_01' || mapId === 'endless' || mp.unlocked || mp.completed,
+          heroicCleared: Boolean(mp.heroicCleared),
+          ironCleared: Boolean(mp.ironCleared),
+        }
+      : defaultMapProgress(mapId);
   }
+  applyUnlockChain(normalizedMapProgress);
 
   const discoveredEnemies = uniqueOrdered<EnemyId>(save.profile.discoveredEnemies);
   const unlockedAchievements = uniqueOrdered<AchievementId>(save.profile.unlockedAchievements);
+  const seenRegions = uniqueOrdered<RegionId>(save.profile.seenRegions);
 
   const computedStars = calculateTotalEarnedStars({
     mapProgress: normalizedMapProgress,
@@ -123,6 +154,7 @@ function normalizeSavePayload(save: SavePayload, user: AuthenticatedUser): SaveP
       heroProgress: normalizedHeroProgress,
       discoveredEnemies,
       unlockedAchievements,
+      seenRegions,
       tutorialCompleted: Boolean(save.profile.tutorialCompleted),
     },
   };
@@ -130,8 +162,9 @@ function normalizeSavePayload(save: SavePayload, user: AuthenticatedUser): SaveP
 
 /**
  * Safely merges a stale client save with the newer server save without ever losing
- * higher stars, higher wave progress, higher scores, unlocked maps, hero XP/levels (incl. Ignis),
- * Heroic/Iron clears, bestiary discoveries, achievements, or tutorial completion.
+ * higher stars, higher wave progress, higher scores, unlocked maps across all 16 stages,
+ * hero XP/levels (incl. Ignis), Heroic/Iron clears, bestiary discoveries, achievements,
+ * seen regions, language preference, or tutorial completion.
  */
 export function mergeSavePayloads(
   rawServerSave: SavePayload,
@@ -149,13 +182,13 @@ export function mergeSavePayloads(
 
   const mergedMapProgress = {} as SavePayload['profile']['mapProgress'];
 
-  for (const mapId of MAP_IDS) {
+  for (const mapId of ALL_MAP_IDS) {
     const s = serverSave.profile.mapProgress[mapId];
     const c = clientSave.profile.mapProgress[mapId];
 
     const bestStars = Math.max(s.bestStars, c.bestStars) as 0 | 1 | 2 | 3;
     const completed = s.completed || c.completed;
-    const unlocked = mapId === 'map_01' || s.unlocked || c.unlocked || completed;
+    const unlocked = mapId === 'map_01' || mapId === 'endless' || s.unlocked || c.unlocked || completed;
 
     mergedMapProgress[mapId] = {
       mapId,
@@ -171,12 +204,8 @@ export function mergeSavePayloads(
     };
   }
 
-  // Ensure campaign unlock chain stays consistent after merge
-  for (const [prereq, nextMap] of CAMPAIGN_CHAIN) {
-    if (mergedMapProgress[prereq].completed) {
-      mergedMapProgress[nextMap].unlocked = true;
-    }
-  }
+  // Ensure campaign unlock chain stays consistent across all 16 maps after merge
+  applyUnlockChain(mergedMapProgress);
 
   const mergedDiscoveredEnemies = uniqueOrdered<EnemyId>(
     serverSave.profile.discoveredEnemies,
@@ -186,6 +215,11 @@ export function mergeSavePayloads(
   const mergedUnlockedAchievements = uniqueOrdered<AchievementId>(
     serverSave.profile.unlockedAchievements,
     clientSave.profile.unlockedAchievements,
+  );
+
+  const mergedSeenRegions = uniqueOrdered<RegionId>(
+    serverSave.profile.seenRegions,
+    clientSave.profile.seenRegions,
   );
 
   const computedStars = calculateTotalEarnedStars({
@@ -243,11 +277,9 @@ export function mergeSavePayloads(
   const secondaryGameplay = clientIsNewerTimestamp
     ? serverSave.profile.gameplay
     : clientSave.profile.gameplay;
-  const mergedLanguage =
-    (primaryGameplay as { language?: 'en' | 'vi' }).language ??
-    (secondaryGameplay as { language?: 'en' | 'vi' }).language;
+  const mergedLanguage = primaryGameplay.language ?? secondaryGameplay.language;
   const mergedGameplay: SavePayload['profile']['gameplay'] = mergedLanguage
-    ? ({ ...primaryGameplay, language: mergedLanguage } as SavePayload['profile']['gameplay'])
+    ? { ...primaryGameplay, language: mergedLanguage }
     : primaryGameplay;
 
   const mergedProfile: SavePayload['profile'] = {
@@ -273,6 +305,7 @@ export function mergeSavePayloads(
     gameplay: mergedGameplay,
     discoveredEnemies: mergedDiscoveredEnemies,
     unlockedAchievements: mergedUnlockedAchievements,
+    seenRegions: mergedSeenRegions,
     tutorialCompleted: Boolean(
       serverSave.profile.tutorialCompleted || clientSave.profile.tutorialCompleted,
     ),

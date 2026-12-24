@@ -1,7 +1,7 @@
 import type { AchievementId } from './achievement.js';
 import type { EnemyId } from './enemy.js';
 import type { HeroId } from './hero.js';
-import type { MapId } from './map.js';
+import type { MapId, RegionId } from './map.js';
 import type { TechNodeId } from './techTree.js';
 
 export interface AudioSettings {
@@ -62,6 +62,8 @@ export interface PlayerProfile {
   discoveredEnemies?: EnemyId[];
   /** Achievement IDs unlocked by this player */
   unlockedAchievements?: AchievementId[];
+  /** Regions whose chronicle banner the player has already seen */
+  seenRegions?: RegionId[];
   /** Whether the interactive onboarding tutorial has been completed */
   tutorialCompleted?: boolean;
 }

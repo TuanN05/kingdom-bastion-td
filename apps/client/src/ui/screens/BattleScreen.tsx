@@ -20,7 +20,12 @@ import {
   type PhaserHostCallbacks,
 } from '../../game/renderer';
 import type { AudioManager } from '../../game/audio';
-import { getCurrentLanguage, getLandmarkText, tStatic, useI18n } from '../../i18n';
+import {
+  getLandmarkText,
+  localizeWaveAnnouncement as localizeWaveAnnouncementI18n,
+  tStatic,
+  useI18n,
+} from '../../i18n';
 import { haptics, syncManager } from '../../platform';
 import { useBattleStore, useProfileStore } from '../../state';
 import { AssetIcon } from '../components';
@@ -58,53 +63,6 @@ const TUTORIAL_STEP_KEYS = [
   'tutorial.step3',
 ] as const;
 
-const WAVE_ANNOUNCEMENTS_VI: Record<string, string> = {
-  'Goblin scouts approach the valley!': 'Trinh sát Yêu Tinh đang tiến vào thung lũng!',
-  'Armored Orc Ironclads march — build Mage towers!':
-    'Orc Thiết Giáp tiến quân — hãy xây Tháp Pháp Sư!',
-  'Gale Harpies overhead — Archers and Mages can hit flyers!':
-    'Ma Nữ Cuồng Phong trên không — Cung Thủ và Pháp Sư có thể bắn bay!',
-  'Final Assault on Emerald Valley!': 'Đợt Tổng Tấn Công cuối cùng vào Thung Lũng Ngọc Bích!',
-  'Raiders emerge from both swamp trails!': 'Kẻ địch tràn ra từ cả hai lối mòn đầm lầy!',
-  'Dark Acolytes resist magic — counter with Archers or Artillery!':
-    'Tà Đồ kháng phép — khắc chế bằng Tháp Cung hoặc Pháo!',
-  'The Mire Horde surges across the bridges!': 'Đoàn quân Đầm Lầy đang tràn qua các cây cầu!',
-  'Watch the high ridge — swift foes may take the upper trail!':
-    'Coi chừng sườn núi cao — kẻ địch nhanh có thể đi đường trên!',
-  'Phantom Wraiths glide past melee blockers — melt them with physical firepower!':
-    'Oan Hồn lướt qua lính chặn — hạ gục bằng sát thương vật lý!',
-  'Dread Necromancers raise reinforcements along the pass!':
-    'Tử Linh Sư đang triệu hồi viện binh dọc đèo!',
-  'Frostpeak Avalanche — Hold the Alpine Gate!':
-    'Tuyết Lở Đỉnh Băng — Giữ Vững Cổng Núi!',
-  'The caldera splits the horde around the central obsidian isle!':
-    'Miệng núi lửa chia quân địch quanh đảo hắc diện thạch!',
-  'Caldera Eruption — Survive the Volcanic Vanguard!':
-    'Núi Lửa Phun Trào — Sống Sót Qua Tiền Quân Dung Nham!',
-  'The Siege of Obsidian Bastion begins!': 'Trận Vây Thành Pháo Đài Hắc Diện Thạch bắt đầu!',
-  'Malakor’s Honor Guard advances — prepare your ultimate defenses!':
-    'Cận Vệ của Malakor tiến công — chuẩn bị tuyến phòng thủ tối thượng!',
-  'BOSS WAVE: Malakor the Siege Warlord marches upon the Bastion!':
-    'ĐỢT TRÙM: Malakor Chiến Tướng Công Thành đang tiến đánh Pháo Đài!',
-  'Eternal Siege: Hold the Citadel as long as you can!':
-    'Vây Thành Bất Tận: Giữ vững Thành Trì lâu nhất có thể!',
-};
-
-function localizeWaveAnnouncement(
-  announcement: string | undefined,
-  waveNumber: number,
-  isBossWave: boolean,
-): string | null {
-  if (!announcement) return null;
-  if (getCurrentLanguage() !== 'vi') return announcement;
-  const exact = WAVE_ANNOUNCEMENTS_VI[announcement];
-  if (exact) return exact;
-  if (isBossWave) {
-    return `${tStatic('wave.bossIncoming')} (${tStatic('common.wave')} ${waveNumber})`;
-  }
-  return `Đợt ${waveNumber} đã bắt đầu!`;
-}
-
 export const BattleScreen: React.FC<BattleScreenProps> = ({
   mapId,
   mode: propMode,
@@ -131,10 +89,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const recordBattleResult = useProfileStore((s) => s.recordBattleResult);
   const recordDiscoveredEnemy = useProfileStore((s) => s.recordDiscoveredEnemy);
   const completeTutorial = useProfileStore((s) => s.completeTutorial);
-  const { t, isVi, getMapText } = useI18n();
+  const { t, isVi, getMapText, getRegionText } = useI18n();
 
   const mapDef = MAPS[mapId];
   const mapLoc = getMapText(mapId);
+  const regionLoc = getRegionText(mapDef.regionId);
+  const displayMapTitle = mapDef.isEndless
+    ? `∞ · ${mapLoc.name}`
+    : `${mapDef.stageCode} · ${mapLoc.name}`;
   const effectiveMode: GameMode = mapDef.isEndless ? 'campaign' : (propMode ?? storeMode);
 
   const snapshot = useBattleStore((s) => s.snapshot);
@@ -322,11 +284,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           const isBossWave = Boolean(
             event.announcement && /boss|warlord|siege lord/i.test(event.announcement),
           );
-          const localizedAnnouncement = localizeWaveAnnouncement(
-            event.announcement,
-            event.waveNumber,
-            isBossWave,
-          );
+          const localizedAnnouncement = event.announcement
+            ? localizeWaveAnnouncementI18n(event.announcement, event.waveNumber, isBossWave)
+            : null;
           showBanner(
             localizedAnnouncement
               ? `${tStatic('common.wave')} ${event.waveNumber} — ${localizedAnnouncement}`
@@ -751,7 +711,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         <>
           <TopBar
             snapshot={snapshot}
-            mapName={mapLoc.name}
+            mapName={displayMapTitle}
             speed={speed}
             onTogglePause={handleTogglePause}
             onCycleSpeed={handleCycleSpeed}
@@ -931,10 +891,17 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           result={battleResult}
           mapName={
             effectiveMode === 'campaign'
-              ? mapLoc.name
-              : `${mapLoc.name} (${t(`worldMap.mode.${effectiveMode}`)})`
+              ? displayMapTitle
+              : `${displayMapTitle} (${t(`worldMap.mode.${effectiveMode}`)})`
           }
           isEndless={mapDef.isEndless}
+          regionCleared={Boolean(
+            battleResult.victory &&
+              !mapDef.isEndless &&
+              effectiveMode === 'campaign' &&
+              mapDef.stageNumber === 3,
+          )}
+          regionName={regionLoc.name}
           nextMapId={nextMapId}
           submittingRun={submittingRun}
           submitResult={submitResult}

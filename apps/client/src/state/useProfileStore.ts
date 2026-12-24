@@ -17,6 +17,7 @@ import {
   type HeroId,
   type LanguageCode,
   type MapId,
+  type RegionId,
   type RemoteConfigDTO,
   type SavePayload,
   type SubmitRunRequestDTO,
@@ -55,7 +56,7 @@ function normalizeSave(raw: SavePayload): SavePayload {
     const existing = mapProgress[mapDef.id];
     mapProgress[mapDef.id] = {
       mapId: mapDef.id,
-      unlocked: existing?.unlocked ?? mapDef.id === 'map_01',
+      unlocked: Boolean(existing?.unlocked || mapDef.id === 'map_01' || mapDef.isEndless),
       completed: existing?.completed ?? false,
       bestStars: existing?.bestStars ?? 0,
       bestScore: existing?.bestScore ?? 0,
@@ -67,8 +68,16 @@ function normalizeSave(raw: SavePayload): SavePayload {
     };
   }
 
+  // Propagate sequential campaign unlock chain across all 16 maps
+  for (const mapDef of MAP_LIST) {
+    if (mapDef.unlockAfter && mapProgress[mapDef.unlockAfter]?.completed) {
+      mapProgress[mapDef.id].unlocked = true;
+    }
+  }
+
   const discoveredEnemies = raw.profile.discoveredEnemies ?? [];
   const unlockedAchievements = raw.profile.unlockedAchievements ?? [];
+  const seenRegions = Array.from(new Set<RegionId>(raw.profile.seenRegions ?? []));
   const totalStarsEarned = Math.max(
     calculateTotalEarnedStars({ mapProgress, unlockedAchievements }),
     raw.profile.totalStarsEarned ?? 0,
@@ -106,6 +115,7 @@ function normalizeSave(raw: SavePayload): SavePayload {
       heroProgress,
       discoveredEnemies,
       unlockedAchievements,
+      seenRegions,
       tutorialCompleted: Boolean(raw.profile.tutorialCompleted),
       gameplay: {
         ...raw.profile.gameplay,
@@ -135,6 +145,7 @@ interface ProfileStoreState {
   updateGameplaySettings: (partial: Partial<GameplaySettings>) => void;
   setLanguage: (language: LanguageCode) => void;
   recordDiscoveredEnemy: (enemyId: EnemyId) => void;
+  markRegionSeen: (regionId: RegionId) => void;
   completeTutorial: () => void;
   dismissAchievementToast: () => void;
   recordBattleResult: (
@@ -342,6 +353,18 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
         discoveredEnemies: Array.from(
           new Set<EnemyId>([...(save.profile.discoveredEnemies ?? []), enemyId]),
         ),
+      },
+    }));
+  },
+
+  markRegionSeen: (regionId) => {
+    const existing = get().save.profile.seenRegions ?? [];
+    if (existing.includes(regionId)) return;
+    mutateAndPersist(set, get, (save) => ({
+      ...save,
+      profile: {
+        ...save.profile,
+        seenRegions: Array.from(new Set<RegionId>([...(save.profile.seenRegions ?? []), regionId])),
       },
     }));
   },
