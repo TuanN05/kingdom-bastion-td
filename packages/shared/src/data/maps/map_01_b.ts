@@ -79,7 +79,7 @@ export const MAP_01_B: MapDefinition = {
       earlyCallBonus: 25,
       prepTime: 13,
       groups: [
-        { enemyId: 'wolf', count: 11, interval: 0.65, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'goblin_sapper', count: 8, interval: 0.65, delay: 0, pathId: 'bridge_road' },
         { enemyId: 'dark_acolyte', count: 5, interval: 1.4, delay: 4, pathId: 'bridge_road' },
       ],
     },
@@ -117,7 +117,7 @@ export const MAP_01_B: MapDefinition = {
       earlyCallBonus: 40,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 2, interval: 4.5, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'forest_troll', count: 3, interval: 3.2, delay: 0, pathId: 'bridge_road' },
         { enemyId: 'shaman', count: 3, interval: 2.4, delay: 2, pathId: 'bridge_road' },
         { enemyId: 'orc_knight', count: 6, interval: 1.4, delay: 5, pathId: 'bridge_road' },
       ],
@@ -138,10 +138,11 @@ export const MAP_01_B: MapDefinition = {
       earlyCallBonus: 55,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 3.8, delay: 0, pathId: 'bridge_road' },
-        { enemyId: 'orc_knight', count: 9, interval: 1.15, delay: 1.5, pathId: 'bridge_road' },
-        { enemyId: 'shaman', count: 4, interval: 2.2, delay: 3, pathId: 'bridge_road' },
-        { enemyId: 'harpy', count: 10, interval: 0.85, delay: 6, pathId: 'bridge_road' },
+        { enemyId: 'golem', count: 2, interval: 3.8, delay: 0, pathId: 'bridge_road' },
+        { enemyId: 'forest_troll', count: 3, interval: 2.9, delay: 1.5, pathId: 'bridge_road' },
+        { enemyId: 'goblin_sapper', count: 10, interval: 0.6, delay: 4, pathId: 'bridge_road' },
+        { enemyId: 'shaman', count: 3, interval: 2.2, delay: 3, pathId: 'bridge_road' },
+        { enemyId: 'harpy', count: 9, interval: 0.85, delay: 6, pathId: 'bridge_road' },
       ],
     },
   ],

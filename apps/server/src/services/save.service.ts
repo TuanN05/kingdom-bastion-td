@@ -5,6 +5,7 @@ import {
   canUnlockTechNode,
   createDefaultSavePayload,
   isHeroUnlocked,
+  normalizeTowerLoadout,
   type AchievementId,
   type EnemyId,
   type HeroId,
@@ -142,6 +143,8 @@ function normalizeSavePayload(save: SavePayload, user: AuthenticatedUser): SaveP
       : defaultHeroProgress(heroId, totalStarsEarned);
   }
 
+  const selectedTowers = normalizeTowerLoadout(save.profile.selectedTowers);
+
   return {
     ...save,
     profile: {
@@ -152,6 +155,7 @@ function normalizeSavePayload(save: SavePayload, user: AuthenticatedUser): SaveP
       totalStarsEarned,
       mapProgress: normalizedMapProgress,
       heroProgress: normalizedHeroProgress,
+      selectedTowers,
       discoveredEnemies,
       unlockedAchievements,
       seenRegions,
@@ -282,6 +286,22 @@ export function mergeSavePayloads(
     ? { ...primaryGameplay, language: mergedLanguage }
     : primaryGameplay;
 
+  const clientHasSelectedTowers =
+    Array.isArray(rawClientSave.profile.selectedTowers) &&
+    rawClientSave.profile.selectedTowers.length > 0;
+  const serverHasSelectedTowers =
+    Array.isArray(rawServerSave.profile.selectedTowers) &&
+    rawServerSave.profile.selectedTowers.length > 0;
+
+  const mergedSelectedTowers =
+    clientIsNewerTimestamp && clientHasSelectedTowers
+      ? normalizeTowerLoadout(rawClientSave.profile.selectedTowers)
+      : serverHasSelectedTowers
+        ? normalizeTowerLoadout(rawServerSave.profile.selectedTowers)
+        : clientHasSelectedTowers
+          ? normalizeTowerLoadout(rawClientSave.profile.selectedTowers)
+          : normalizeTowerLoadout();
+
   const mergedProfile: SavePayload['profile'] = {
     playerId: user.id,
     username: user.username,
@@ -303,6 +323,7 @@ export function mergeSavePayloads(
     heroProgress: mergedHeroProgress,
     audio: clientIsNewerTimestamp ? clientSave.profile.audio : serverSave.profile.audio,
     gameplay: mergedGameplay,
+    selectedTowers: mergedSelectedTowers,
     discoveredEnemies: mergedDiscoveredEnemies,
     unlockedAchievements: mergedUnlockedAchievements,
     seenRegions: mergedSeenRegions,

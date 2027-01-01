@@ -106,9 +106,9 @@ export const MAP_03_C: MapDefinition = {
       earlyCallBonus: 34,
       prepTime: 13,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 3.9, delay: 0, pathId: 'glacier_canyon' },
+        { enemyId: 'frost_yeti', count: 3, interval: 3.6, delay: 0, pathId: 'glacier_canyon' },
         { enemyId: 'shaman', count: 3, interval: 2.2, delay: 2, pathId: 'glacier_canyon' },
-        { enemyId: 'wolf', count: 12, interval: 0.6, delay: 4, pathId: 'ice_shelf' },
+        { enemyId: 'ice_banshee', count: 7, interval: 0.95, delay: 4, pathId: 'ice_shelf' },
       ],
     },
     {
@@ -156,8 +156,8 @@ export const MAP_03_C: MapDefinition = {
       earlyCallBonus: 50,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 4, interval: 3.2, delay: 0, pathId: 'glacier_canyon' },
-        { enemyId: 'wraith', count: 12, interval: 0.85, delay: 1, pathId: 'ice_shelf' },
+        { enemyId: 'frost_yeti', count: 4, interval: 3.0, delay: 0, pathId: 'glacier_canyon' },
+        { enemyId: 'ice_banshee', count: 10, interval: 0.85, delay: 1, pathId: 'ice_shelf' },
         { enemyId: 'shaman', count: 4, interval: 1.9, delay: 3, pathId: 'glacier_canyon' },
       ],
     },
@@ -197,10 +197,10 @@ export const MAP_03_C: MapDefinition = {
       earlyCallBonus: 72,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 5, interval: 2.8, delay: 0, pathId: 'glacier_canyon' },
-        { enemyId: 'necromancer', count: 5, interval: 2.4, delay: 2, pathId: 'glacier_canyon' },
-        { enemyId: 'wyvern', count: 7, interval: 1.8, delay: 2, pathId: 'ice_shelf' },
-        { enemyId: 'wraith', count: 12, interval: 0.8, delay: 5, pathId: 'ice_shelf' },
+        { enemyId: 'frost_yeti', count: 5, interval: 2.8, delay: 0, pathId: 'glacier_canyon' },
+        { enemyId: 'necromancer', count: 4, interval: 2.4, delay: 2, pathId: 'glacier_canyon' },
+        { enemyId: 'wyvern', count: 6, interval: 1.8, delay: 2, pathId: 'ice_shelf' },
+        { enemyId: 'ice_banshee', count: 11, interval: 0.8, delay: 5, pathId: 'ice_shelf' },
         { enemyId: 'shaman', count: 5, interval: 1.8, delay: 4, pathId: 'glacier_canyon' },
       ],
     },

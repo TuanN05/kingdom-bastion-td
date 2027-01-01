@@ -3,9 +3,12 @@ import {
   ACHIEVEMENTS,
   ACHIEVEMENT_LIST,
   ALL_MAP_IDS,
+  ALL_TOWER_BASE_TYPES,
   BASE_TOWER_IDS,
+  BASE_TOWER_ID_BY_TYPE,
   CAMPAIGN_MAPS,
   CAMPAIGN_REGIONS,
+  DEFAULT_TOWER_LOADOUT,
   ENEMIES,
   ENEMY_LIST,
   HEROES,
@@ -28,6 +31,7 @@ import {
   TECH_TREE,
   TOWERS,
   TOWER_LIST,
+  TOWER_LOADOUT_SIZE,
   calculateDamage,
   calculateDotTickDamage,
   calculateEarlyCallBonus,
@@ -43,12 +47,14 @@ import {
   generateEndlessWave,
   getBattleStartingGold,
   getEffectiveTowerCost,
+  getEffectiveTowerStats,
   getEndlessEnemyHpMultiplier,
   getMapsByRegion,
   getModeWaves,
   getSmoothPathMetadata,
   getTowerTotalInvestedCost,
   isHeroUnlocked,
+  normalizeTowerLoadout,
   pointToPolylineDistance,
   rollCritical,
   sampleSmoothPath,
@@ -208,14 +214,48 @@ describe('Economy & Tech Tree Formulas', () => {
     expect(save.profile.mapProgress.map_02.unlocked).toBe(false);
     expect(save.profile.seenRegions).toEqual([]);
     expect(save.profile.selectedHeroId).toBe('sir_roland');
+    expect(save.profile.selectedTowers).toEqual([...DEFAULT_TOWER_LOADOUT]);
     expect(save.profile.gameplay.language).toBe('en');
+  });
+
+  it('normalizes 4-tower loadouts and applies tech bonuses to all 8 tower archetypes', () => {
+    expect(TOWER_LOADOUT_SIZE).toBe(4);
+    expect(ALL_TOWER_BASE_TYPES).toHaveLength(8);
+    expect(BASE_TOWER_ID_BY_TYPE).toEqual(BASE_TOWER_IDS);
+    expect(normalizeTowerLoadout()).toEqual(['archer', 'barracks', 'mage', 'artillery']);
+    expect(normalizeTowerLoadout(['frost', 'tesla'])).toEqual(['frost', 'tesla', 'archer', 'barracks']);
+    expect(normalizeTowerLoadout(['sun', 'sun', 'invalid' as never, 'alchemist', 'frost', 'tesla'])).toEqual([
+      'sun',
+      'alchemist',
+      'frost',
+      'tesla',
+    ]);
+
+    const arcaneTech: TechNodeId[] = ['mage_t1', 'mage_t2', 'mage_t3'];
+    const frostStats = getEffectiveTowerStats('frost_1', arcaneTech);
+    const sunStats = getEffectiveTowerStats('sun_1', arcaneTech);
+    expect(frostStats.cost).toBe(Math.round(TOWERS.frost_1.cost * 0.9));
+    expect(frostStats.damage).toBeGreaterThan(TOWERS.frost_1.damage);
+    expect(sunStats.cost).toBe(Math.round(TOWERS.sun_1.cost * 0.9));
+    expect(sunStats.attackRate).toBeGreaterThan(TOWERS.sun_1.attackRate);
+
+    const siegeTech: TechNodeId[] = ['artillery_t1', 'artillery_t2', 'artillery_t3'];
+    const teslaStats = getEffectiveTowerStats('tesla_1', siegeTech);
+    const alchStats = getEffectiveTowerStats('alchemist_1', siegeTech);
+    expect(teslaStats.damage).toBeGreaterThan(TOWERS.tesla_1.damage);
+    expect(teslaStats.burnDps).toBe(10);
+    expect(alchStats.splashRadius).toBeGreaterThan(TOWERS.alchemist_1.special!.splashRadius!);
   });
 });
 
 describe('Tower, Enemy, Hero, and Spell Data Integrity', () => {
-  it('defines all 20 towers across 4 lines with consistent parent/upgrade graphs', () => {
-    expect(TOWER_LIST).toHaveLength(20);
-    expect(Object.keys(BASE_TOWER_IDS)).toHaveLength(4);
+  it('defines all 40 towers across 8 lines with consistent parent/upgrade graphs', () => {
+    expect(TOWER_LIST).toHaveLength(40);
+    expect(Object.keys(BASE_TOWER_IDS)).toHaveLength(8);
+    expect(TOWERS.sun_1.damageType).toBe('true');
+    expect(TOWERS.sun_4a.damageType).toBe('true');
+    expect(TOWERS.alchemist_1.projectileKey).toBe('proj.acid_flask');
+    expect(TOWERS.sun_1.projectileKey).toBe('proj.sun_beam');
 
     for (const tower of TOWER_LIST) {
       expect(tower.cost).toBeGreaterThan(0);
@@ -239,13 +279,34 @@ describe('Tower, Enemy, Hero, and Spell Data Integrity', () => {
     }
   });
 
-  it('defines all 11 enemy archetypes including boss_warlord', () => {
-    expect(ENEMY_LIST).toHaveLength(11);
+  it('defines all 21 enemy archetypes including 10 signature region enemies and boss_warlord', () => {
+    expect(ENEMY_LIST).toHaveLength(21);
     expect(ENEMIES.boss_warlord.traits).toContain('boss');
     expect(ENEMIES.harpy.traits).toContain('flying');
     expect(ENEMIES.wyvern.traits).toContain('flying');
+    expect(ENEMIES.ice_banshee.traits).toContain('flying');
+    expect(ENEMIES.void_drake.traits).toContain('flying');
     expect(ENEMIES.shaman.ability?.kind).toBe('heal_allies');
     expect(ENEMIES.necromancer.ability?.kind).toBe('summon_minions');
+
+    const signatureByRegion: Array<[keyof typeof REGIONS, Array<keyof typeof ENEMIES>]> = [
+      ['region_01', ['forest_troll', 'goblin_sapper']],
+      ['region_02', ['bog_stalker', 'plague_toad']],
+      ['region_03', ['frost_yeti', 'ice_banshee']],
+      ['region_04', ['magma_hound', 'ember_brute']],
+      ['region_05', ['obsidian_knight', 'void_drake']],
+    ];
+    for (const [regionId, enemyIds] of signatureByRegion) {
+      const regionMaps = getMapsByRegion(regionId);
+      for (const enemyId of enemyIds) {
+        expect(ENEMIES[enemyId].nativeRegion).toBe(regionId);
+        // Verify each signature enemy appears across its home region's stages
+        for (const map of regionMaps) {
+          const appears = map.waves.some((w) => w.groups.some((g) => g.enemyId === enemyId));
+          expect(appears).toBe(true);
+        }
+      }
+    }
   });
 
   it('defines all three heroes (including Ignis) with 10 scaling levels and both spells', () => {

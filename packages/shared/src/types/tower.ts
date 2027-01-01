@@ -1,4 +1,12 @@
-export type TowerBaseType = 'archer' | 'barracks' | 'mage' | 'artillery';
+export type TowerBaseType =
+  | 'archer'
+  | 'barracks'
+  | 'mage'
+  | 'artillery'
+  | 'frost'
+  | 'tesla'
+  | 'alchemist'
+  | 'sun';
 
 export type TowerId =
   | 'archer_1'
@@ -20,7 +28,27 @@ export type TowerId =
   | 'artillery_2'
   | 'artillery_3'
   | 'artillery_4a'
-  | 'artillery_4b';
+  | 'artillery_4b'
+  | 'frost_1'
+  | 'frost_2'
+  | 'frost_3'
+  | 'frost_4a'
+  | 'frost_4b'
+  | 'tesla_1'
+  | 'tesla_2'
+  | 'tesla_3'
+  | 'tesla_4a'
+  | 'tesla_4b'
+  | 'alchemist_1'
+  | 'alchemist_2'
+  | 'alchemist_3'
+  | 'alchemist_4a'
+  | 'alchemist_4b'
+  | 'sun_1'
+  | 'sun_2'
+  | 'sun_3'
+  | 'sun_4a'
+  | 'sun_4b';
 
 export type TargetPriority = 'first' | 'strong' | 'last' | 'close';
 
@@ -55,7 +83,7 @@ export interface TowerSpecialEffect {
   chainFalloff?: number;
   /** Instant-kill / execute chance vs non-boss enemies (0..1) */
   executeChance?: number;
-  /** Bonus gold stolen on hit/kill (Shadow Guild) */
+  /** Bonus gold stolen on hit/kill (Shadow Guild / Templar Belltower) */
   bonusGoldOnKill?: number;
 }
 
@@ -111,6 +139,8 @@ export interface TowerDefinition {
     | 'proj.frost_bolt'
     | 'proj.cannonball'
     | 'proj.lightning'
+    | 'proj.acid_flask'
+    | 'proj.sun_beam'
     | null;
   /** Attack sound key in audio-manifest.json */
   sfxKey: 'sfx.arrow' | 'sfx.magic' | 'sfx.cannon' | 'sfx.lightning' | 'sfx.sword';

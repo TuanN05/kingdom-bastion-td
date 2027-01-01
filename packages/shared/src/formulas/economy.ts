@@ -1,7 +1,7 @@
 import { ACHIEVEMENTS } from '../data/achievements.data.js';
 import { HEROES } from '../data/heroes.data.js';
 import { ALL_MAP_IDS, MAPS } from '../data/maps/index.js';
-import { SELL_REFUND_RATIO, TOWERS } from '../data/towers.data.js';
+import { DEFAULT_TOWER_LOADOUT, SELL_REFUND_RATIO, TOWERS } from '../data/towers.data.js';
 import { TECH_TREE } from '../data/techTree.data.js';
 import type { HeroId } from '../types/hero.js';
 import type { GameMode, MapId } from '../types/map.js';
@@ -64,8 +64,23 @@ export function computeTechModifiers(unlockedNodes: readonly TechNodeId[]): Tech
   };
 }
 
+export interface EffectiveTowerStats {
+  cost: number;
+  damage: number;
+  attackRate: number;
+  range: number;
+  critChance: number;
+  splashRadius: number;
+  burnDps: number;
+  burnDuration: number;
+  garrisonHp: number;
+  garrisonArmor: number;
+  garrisonRespawnTime: number;
+}
+
 /**
- * Returns the build or upgrade cost of a tower after tech tree discounts (e.g. Mage Guild Patronage).
+ * Returns the build or upgrade cost of a tower after tech tree discounts
+ * (Arcane Guild Patronage applies to Mage, Frost Spire, and Sun Sanctum lines).
  */
 export function getEffectiveTowerCost(
   towerId: TowerId,
@@ -73,10 +88,77 @@ export function getEffectiveTowerCost(
 ): number {
   const def = TOWERS[towerId];
   const mods = computeTechModifiers(unlockedNodes);
-  if (def.baseType === 'mage' && mods.mageCostDiscountPct > 0) {
+  if (
+    (def.baseType === 'mage' || def.baseType === 'frost' || def.baseType === 'sun') &&
+    mods.mageCostDiscountPct > 0
+  ) {
     return Math.round(def.cost * (1 - mods.mageCostDiscountPct));
   }
   return def.cost;
+}
+
+/**
+ * Computes effective tower combat & garrison stats after Tech Tree modifiers for all 8 tower archetypes:
+ * - `archer`: Archer branch (range, damage, crit)
+ * - `barracks`: Barracks branch (HP, respawn, armor)
+ * - `mage`, `frost`, `sun`: Arcane Mage branch (damage, attack rate, cost discount)
+ * - `artillery`, `tesla`, `alchemist`: Siege Engineering branch (damage, splash radius, incendiary burn)
+ */
+export function getEffectiveTowerStats(
+  towerId: TowerId,
+  unlockedNodes: readonly TechNodeId[] = [],
+): EffectiveTowerStats {
+  const def = TOWERS[towerId];
+  const mods = computeTechModifiers(unlockedNodes);
+
+  let damage = def.damage;
+  let attackRate = def.attackRate;
+  let range = def.range;
+  let critChance = def.special?.critChance ?? 0;
+  let splashRadius = def.special?.splashRadius ?? 0;
+  let burnDps = def.special?.burnDps ?? 0;
+  let burnDuration = def.special?.burnDuration ?? 0;
+  let garrisonHp = def.garrison?.unitHp ?? 0;
+  let garrisonArmor = def.garrison?.unitArmor ?? 0;
+  let garrisonRespawnTime = def.garrison?.respawnTime ?? 0;
+
+  if (def.baseType === 'archer') {
+    range = Math.round(range * (1 + mods.archerRangePct));
+    damage = Math.round(damage * (1 + mods.archerDamagePct));
+    critChance = Math.min(0.95, Number((critChance + mods.archerCritChanceAdd).toFixed(3)));
+  } else if (def.baseType === 'barracks' && def.garrison) {
+    garrisonHp = Math.round(garrisonHp * (1 + mods.barracksHpPct));
+    garrisonArmor = Math.min(0.85, Number((garrisonArmor + mods.barracksArmorAdd).toFixed(2)));
+    garrisonRespawnTime = Number(
+      Math.max(2, garrisonRespawnTime * (1 + mods.barracksRespawnPct)).toFixed(2),
+    );
+  } else if (def.baseType === 'mage' || def.baseType === 'frost' || def.baseType === 'sun') {
+    damage = Math.round(damage * (1 + mods.mageDamagePct));
+    attackRate = Number((attackRate * (1 + mods.mageAttackRatePct)).toFixed(2));
+  } else if (def.baseType === 'artillery' || def.baseType === 'tesla' || def.baseType === 'alchemist') {
+    damage = Math.round(damage * (1 + mods.artilleryDamagePct));
+    if (splashRadius > 0) {
+      splashRadius = Math.round(splashRadius * (1 + mods.artillerySplashPct));
+    }
+    if (mods.artilleryBurnDpsAdd > 0) {
+      burnDps += mods.artilleryBurnDpsAdd;
+      burnDuration = Math.max(burnDuration, 3);
+    }
+  }
+
+  return {
+    cost: getEffectiveTowerCost(towerId, unlockedNodes),
+    damage,
+    attackRate,
+    range,
+    critChance,
+    splashRadius,
+    burnDps,
+    burnDuration,
+    garrisonHp,
+    garrisonArmor,
+    garrisonRespawnTime,
+  };
 }
 
 /**
@@ -267,6 +349,7 @@ export function createDefaultSavePayload(params: {
       username: params.username,
       isGuest: params.isGuest,
       selectedHeroId: 'sir_roland',
+      selectedTowers: [...DEFAULT_TOWER_LOADOUT],
       totalStarsEarned: 0,
       totalEnemiesDefeated: 0,
       totalGamesPlayed: 0,

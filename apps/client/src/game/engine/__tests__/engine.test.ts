@@ -1591,4 +1591,203 @@ describe('GameEngine — Core Simulation', () => {
       expect(engine.getAchievementStats().maxKillStreak).toBe(10);
     });
   });
+
+  describe('8 Tower Archetypes, 4-Tower Loadout & 10 Signature Regional Enemies', () => {
+    it('enforces custom 4-tower loadout (builds selected frost/tesla/alchemist/sun, blocks unselected archer)', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'lyra',
+        unlockedTechNodes: [],
+        selectedTowers: ['frost', 'tesla', 'alchemist', 'sun'],
+        remoteConfig: { goldMultiplier: 10 },
+      });
+
+      const snap = engine.getSnapshot();
+      expect(snap.selectedTowers).toEqual(['frost', 'tesla', 'alchemist', 'sun']);
+      expect(snap.allowedTowers).toEqual(['frost', 'tesla', 'alchemist', 'sun']);
+
+      // Unselected tower archer is blocked
+      expect(engine.buildTower(MAPS.map_01.buildSlots[0].id, 'archer')).toBe(false);
+      expect(engine.buildTower(MAPS.map_01.buildSlots[0].id, 'mage')).toBe(false);
+
+      // Selected 4 new archetypes build cleanly
+      expect(engine.buildTower(MAPS.map_01.buildSlots[0].id, 'frost')).toBe(true);
+      expect(engine.buildTower(MAPS.map_01.buildSlots[1].id, 'tesla')).toBe(true);
+      expect(engine.buildTower(MAPS.map_01.buildSlots[2].id, 'alchemist')).toBe(true);
+      expect(engine.buildTower(MAPS.map_01.buildSlots[3].id, 'sun')).toBe(true);
+      expect(engine.getRenderState().towers.map((t) => t.towerId)).toEqual([
+        'frost_1',
+        'tesla_1',
+        'alchemist_1',
+        'sun_1',
+      ]);
+    });
+
+    it('executes Frost slow/shatter, Tesla chain/superconduct, Alchemist poison splash, and Sun true damage + gold tithe', () => {
+      // 1. Frost Spire slows + Rime Lancer (frost_4b) triggers Shatter
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'lyra',
+          unlockedTechNodes: [],
+          selectedTowers: ['frost', 'tesla', 'alchemist', 'sun'],
+          remoteConfig: { goldMultiplier: 10 },
+          rng: fixedRng(0.99),
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const synergies: string[] = [];
+        engine.subscribe((e) => {
+          if (e.type === 'SYNERGY_TRIGGERED') synergies.push(e.synergy);
+        });
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'frost');
+        const frostId = engine.getRenderState().towers[0].instanceId;
+        engine.upgradeTower(frostId, 'frost_2');
+        engine.upgradeTower(frostId, 'frost_3');
+        engine.upgradeTower(frostId, 'frost_4b');
+
+        const e1 = spawnEnemy(ctx, 'frost_yeti', 'main', 165, 1)!;
+        e1.slowFactor = 0.3;
+        e1.slowRemaining = 3.0;
+        engine.step(0.35);
+        expect(e1.hp).toBeLessThan(e1.maxHp);
+        expect(synergies).toContain('shatter');
+      }
+
+      // 2. Storm Conduit (tesla_1..4a) chains lightning & triggers Superconduct on poisoned/chilled targets
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'lyra',
+          unlockedTechNodes: [],
+          selectedTowers: ['frost', 'tesla', 'alchemist', 'sun'],
+          remoteConfig: { goldMultiplier: 10 },
+          rng: fixedRng(0.99),
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+        const synergies: string[] = [];
+        engine.subscribe((e) => {
+          if (e.type === 'SYNERGY_TRIGGERED') synergies.push(e.synergy);
+        });
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'tesla');
+        const e1 = spawnEnemy(ctx, 'void_drake', 'main', 165, 1)!;
+        const e2 = spawnEnemy(ctx, 'ice_banshee', 'main', 195, 1)!;
+        e1.slowFactor = 0.3;
+        e1.slowRemaining = 3.0;
+
+        engine.step(0.05);
+        expect(e1.hp).toBeLessThan(e1.maxHp);
+        expect(e2.hp).toBeLessThan(e2.maxHp);
+        expect(e1.shredAmount).toBeCloseTo(0.4);
+        expect(synergies).toContain('superconduct');
+      }
+
+      // 3. Plague Alchemist (alchemist_1 -> alchemist_4b) fires acid_flask splash + poison + wildfire burn
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'lyra',
+          unlockedTechNodes: [],
+          selectedTowers: ['frost', 'tesla', 'alchemist', 'sun'],
+          remoteConfig: { goldMultiplier: 10 },
+          rng: fixedRng(0.99),
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'alchemist');
+        const e1 = spawnEnemy(ctx, 'ember_brute', 'main', 160, 1)!;
+        const e2 = spawnEnemy(ctx, 'ember_brute', 'main', 180, 1)!;
+
+        engine.step(0.05);
+        expect(engine.getRenderState().projectiles.some((p) => p.kind === 'acid_flask')).toBe(true);
+        engine.step(0.45);
+        expect(e1.poisonDps).toBe(8);
+        expect(e2.poisonDps).toBe(8);
+      }
+
+      // 4. Sun Sanctum (sun_1 -> sun_4b) deals True Damage bypassing ember_brute's 58% armor & 42% MR, triggers Inferno, and sun_4b awards +4g on kill
+      {
+        const engine = new GameEngine({
+          mapId: 'map_01',
+          heroId: 'lyra',
+          unlockedTechNodes: [],
+          selectedTowers: ['frost', 'tesla', 'alchemist', 'sun'],
+          remoteConfig: { goldMultiplier: 10 },
+          rng: fixedRng(0.99),
+        });
+        const ctx = getCtx(engine);
+        ctx.phase = 'wave_active';
+
+        const damages: Array<{ amount: number; damageType: string }> = [];
+        const synergies: string[] = [];
+        const killGolds: number[] = [];
+        engine.subscribe((ev) => {
+          if (ev.type === 'DAMAGE_DEALT') damages.push({ amount: ev.amount, damageType: ev.damageType });
+          if (ev.type === 'SYNERGY_TRIGGERED') synergies.push(ev.synergy);
+          if (ev.type === 'ENEMY_KILLED') killGolds.push(ev.goldReward);
+        });
+
+        engine.buildTower(MAPS.map_01.buildSlots[0].id, 'sun');
+        const sunId = engine.getRenderState().towers[0].instanceId;
+
+        const brute = spawnEnemy(ctx, 'ember_brute', 'main', 165, 1)!;
+        brute.burnDps = 20;
+        brute.burnRemaining = 3.0;
+
+        engine.step(0.05);
+        expect(engine.getRenderState().projectiles.some((p) => p.kind === 'sun_beam')).toBe(true);
+        engine.step(0.25);
+
+        // sun_1 deals exact 15 true damage bypassing 58% armor & 42% MR, plus triggers Inferno!
+        expect(damages.some((d) => d.damageType === 'true' && d.amount === TOWERS.sun_1.damage)).toBe(true);
+        expect(synergies).toContain('inferno');
+
+        // Upgrade to sun_4b (Templar Belltower) and verify +4g tithe on kill
+        engine.upgradeTower(sunId, 'sun_2');
+        engine.upgradeTower(sunId, 'sun_3');
+        engine.upgradeTower(sunId, 'sun_4b');
+        brute.dead = true;
+        const weak = spawnEnemy(ctx, 'goblin_sapper', 'main', 165, 1)!;
+        weak.hp = 10;
+        engine.step(0.5);
+        expect(killGolds[killGolds.length - 1]).toBe(ENEMIES.goblin_sapper.goldReward * 10 + 4);
+      }
+    });
+
+    it('simulates new regional enemy traits & abilities (forest_troll heal, obsidian_knight war_cry, ice_banshee flying/unblockable, void_drake)', () => {
+      const engine = new GameEngine({
+        mapId: 'map_01',
+        heroId: 'sir_roland',
+        unlockedTechNodes: [],
+      });
+      const ctx = getCtx(engine);
+      ctx.phase = 'wave_active';
+
+      // forest_troll heals injured ally
+      const sapper = spawnEnemy(ctx, 'goblin_sapper', 'main', 155, 1)!;
+      sapper.hp = 20;
+      const troll = spawnEnemy(ctx, 'forest_troll', 'main', 160, 1)!;
+      troll.abilityTimer = 0.05;
+
+      // obsidian_knight triggers war_cry_haste
+      const knight = spawnEnemy(ctx, 'obsidian_knight', 'main', 320, 1)!;
+      knight.abilityTimer = 0.05;
+
+      // ice_banshee is flying & unblockable, void_drake is flying with 3 livesCost
+      const banshee = spawnEnemy(ctx, 'ice_banshee', 'main', 420, 1)!;
+      const drake = spawnEnemy(ctx, 'void_drake', 'main', 460, 1)!;
+      expect(banshee.isFlying).toBe(true);
+      expect(banshee.isUnblockable).toBe(true);
+      expect(drake.isFlying).toBe(true);
+      expect(drake.livesCost).toBe(3);
+
+      engine.step(0.15);
+      expect(sapper.hp).toBeGreaterThan(20);
+      expect(knight.hasteMultiplier).toBeGreaterThan(1);
+    });
+  });
 });

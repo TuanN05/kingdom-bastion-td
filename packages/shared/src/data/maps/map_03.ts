@@ -116,9 +116,9 @@ export const MAP_03: MapDefinition = {
       earlyCallBonus: 35,
       prepTime: 14,
       groups: [
-        { enemyId: 'golem', count: 2, interval: 4.5, delay: 0, pathId: 'switchback' },
+        { enemyId: 'frost_yeti', count: 3, interval: 3.8, delay: 0, pathId: 'switchback' },
         { enemyId: 'shaman', count: 3, interval: 2.3, delay: 2, pathId: 'switchback' },
-        { enemyId: 'harpy', count: 8, interval: 0.9, delay: 5, pathId: 'ridge' },
+        { enemyId: 'ice_banshee', count: 6, interval: 1.05, delay: 5, pathId: 'ridge' },
       ],
     },
     {
@@ -167,9 +167,9 @@ export const MAP_03: MapDefinition = {
       earlyCallBonus: 50,
       prepTime: 15,
       groups: [
-        { enemyId: 'wyvern', count: 5, interval: 2.2, delay: 0, pathId: 'ridge' },
-        { enemyId: 'harpy', count: 12, interval: 0.7, delay: 2, pathId: 'ridge' },
-        { enemyId: 'golem', count: 3, interval: 3.5, delay: 3, pathId: 'switchback' },
+        { enemyId: 'wyvern', count: 4, interval: 2.2, delay: 0, pathId: 'ridge' },
+        { enemyId: 'ice_banshee', count: 9, interval: 0.9, delay: 2, pathId: 'ridge' },
+        { enemyId: 'frost_yeti', count: 4, interval: 3.2, delay: 3, pathId: 'switchback' },
       ],
     },
     {
@@ -189,10 +189,10 @@ export const MAP_03: MapDefinition = {
       earlyCallBonus: 65,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 5, interval: 3.0, delay: 0, pathId: 'switchback' },
-        { enemyId: 'necromancer', count: 4, interval: 3.0, delay: 2, pathId: 'switchback' },
-        { enemyId: 'wyvern', count: 6, interval: 2.0, delay: 3, pathId: 'ridge' },
-        { enemyId: 'wraith', count: 10, interval: 0.85, delay: 7, pathId: 'ridge' },
+        { enemyId: 'golem', count: 3, interval: 3.2, delay: 0, pathId: 'switchback' },
+        { enemyId: 'frost_yeti', count: 4, interval: 2.9, delay: 2, pathId: 'switchback' },
+        { enemyId: 'wyvern', count: 5, interval: 2.0, delay: 3, pathId: 'ridge' },
+        { enemyId: 'ice_banshee', count: 10, interval: 0.85, delay: 6, pathId: 'ridge' },
         { enemyId: 'shaman', count: 4, interval: 2.0, delay: 4, pathId: 'switchback' },
       ],
     },

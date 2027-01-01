@@ -1,14 +1,30 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Coins, Crosshair, Shield, Sparkles, Flame, Lock, X } from 'lucide-react';
 import {
-  BASE_TOWER_IDS,
+  Bomb,
+  Check,
+  Coins,
+  Crosshair,
+  FlaskConical,
+  Lock,
+  Shield,
+  Snowflake,
+  Sparkles,
+  Sun,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  BASE_TOWER_ID_BY_TYPE,
+  DEFAULT_TOWER_LOADOUT,
   getEffectiveTowerCost,
+  normalizeTowerLoadout,
+  TOWER_LOADOUT_SIZE,
   TOWERS,
   type GameMode,
   type TechNodeId,
   type TowerBaseType,
 } from '@kingdom-bastion/shared';
-import { useI18n } from '../../i18n';
+import { useI18n, type UiStringKey } from '../../i18n';
 import { haptics } from '../../platform';
 import { AssetIcon } from '../components';
 
@@ -18,58 +34,107 @@ interface RadialBuildMenuProps {
   screenY: number;
   gold: number;
   unlockedTechNodes: TechNodeId[];
+  selectedTowers?: TowerBaseType[];
   allowedTowers?: TowerBaseType[];
   mode?: GameMode;
   onBuild: (slotId: string, baseType: TowerBaseType) => void;
   onClose: () => void;
 }
 
-const RADIAL_SLOTS: Array<{
-  baseType: TowerBaseType;
-  hotkey: string;
-  dx: number;
-  dy: number;
-  labelKey: 'towerLine.archerShort' | 'towerLine.barracksShort' | 'towerLine.mageShort' | 'towerLine.artilleryShort';
-  accent: string;
-  fallbackIcon: React.ReactNode;
-}> = [
+const RADIAL_POSITIONS: ReadonlyArray<{ hotkey: string; dx: number; dy: number }> = [
+  { hotkey: '1', dx: -78, dy: -54 },
+  { hotkey: '2', dx: 78, dy: -54 },
+  { hotkey: '3', dx: -78, dy: 54 },
+  { hotkey: '4', dx: 78, dy: 54 },
+];
+
+const TOWER_ARCHETYPE_META: Record<
+  TowerBaseType,
   {
-    baseType: 'archer',
-    hotkey: '1',
-    dx: -78,
-    dy: -54,
+    labelKey: UiStringKey;
+    accent: string;
+    fallbackIcon: React.ReactNode;
+  }
+> = {
+  archer: {
     labelKey: 'towerLine.archerShort',
     accent: 'border-emerald-400/70',
     fallbackIcon: <Crosshair className="h-5 w-5 text-emerald-300" />,
   },
-  {
-    baseType: 'barracks',
-    hotkey: '2',
-    dx: 78,
-    dy: -54,
+  barracks: {
     labelKey: 'towerLine.barracksShort',
     accent: 'border-sky-400/70',
     fallbackIcon: <Shield className="h-5 w-5 text-sky-300" />,
   },
-  {
-    baseType: 'mage',
-    hotkey: '3',
-    dx: -78,
-    dy: 54,
+  mage: {
     labelKey: 'towerLine.mageShort',
     accent: 'border-violet-400/70',
     fallbackIcon: <Sparkles className="h-5 w-5 text-violet-300" />,
   },
-  {
-    baseType: 'artillery',
-    hotkey: '4',
-    dx: 78,
-    dy: 54,
+  artillery: {
     labelKey: 'towerLine.artilleryShort',
     accent: 'border-orange-400/70',
-    fallbackIcon: <Flame className="h-5 w-5 text-orange-300" />,
+    fallbackIcon: <Bomb className="h-5 w-5 text-orange-300" />,
   },
-];
+  frost: {
+    labelKey: 'towerLine.frostShort',
+    accent: 'border-cyan-400/75',
+    fallbackIcon: <Snowflake className="h-5 w-5 text-cyan-300" />,
+  },
+  tesla: {
+    labelKey: 'towerLine.teslaShort',
+    accent: 'border-indigo-400/75',
+    fallbackIcon: <Zap className="h-5 w-5 text-cyan-200" />,
+  },
+  alchemist: {
+    labelKey: 'towerLine.alchemistShort',
+    accent: 'border-lime-400/75',
+    fallbackIcon: <FlaskConical className="h-5 w-5 text-lime-300" />,
+  },
+  sun: {
+    labelKey: 'towerLine.sunShort',
+    accent: 'border-amber-300/80',
+    fallbackIcon: <Sun className="h-5 w-5 text-amber-300" />,
+  },
+};
+
+/**
+ * Computes the exact 4 tower archetypes displayed in the RadialBuildMenu (and bound to hotkeys 1-4).
+ * In Iron Challenge mode, the stage's fixed allowed towers are placed first so they are always
+ * accessible even if they are not in the player's casual 4-tower loadout.
+ */
+export function getActiveBuildDeck(
+  selectedTowers?: readonly TowerBaseType[],
+  allowedTowers?: readonly TowerBaseType[],
+  mode?: GameMode,
+): TowerBaseType[] {
+  const normalizedSelected = normalizeTowerLoadout(selectedTowers);
+  if (mode === 'iron' && allowedTowers && allowedTowers.length > 0) {
+    const deck: TowerBaseType[] = [];
+    const seen = new Set<TowerBaseType>();
+    for (const t of allowedTowers) {
+      if (!seen.has(t) && deck.length < TOWER_LOADOUT_SIZE) {
+        seen.add(t);
+        deck.push(t);
+      }
+    }
+    for (const t of normalizedSelected) {
+      if (!seen.has(t) && deck.length < TOWER_LOADOUT_SIZE) {
+        seen.add(t);
+        deck.push(t);
+      }
+    }
+    for (const t of DEFAULT_TOWER_LOADOUT) {
+      if (!seen.has(t) && deck.length < TOWER_LOADOUT_SIZE) {
+        seen.add(t);
+        deck.push(t);
+      }
+    }
+    return deck;
+  }
+
+  return normalizedSelected;
+}
 
 export const RadialBuildMenu: React.FC<RadialBuildMenuProps> = ({
   slotId,
@@ -77,12 +142,19 @@ export const RadialBuildMenu: React.FC<RadialBuildMenuProps> = ({
   screenY,
   gold,
   unlockedTechNodes,
+  selectedTowers,
   allowedTowers,
+  mode,
   onBuild,
   onClose,
 }) => {
   const [previewType, setPreviewType] = useState<TowerBaseType | null>(null);
   const { t, getTowerText } = useI18n();
+
+  const activeDeck = useMemo(
+    () => getActiveBuildDeck(selectedTowers, allowedTowers, mode),
+    [selectedTowers, allowedTowers, mode],
+  );
 
   const clamped = useMemo(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -104,7 +176,7 @@ export const RadialBuildMenu: React.FC<RadialBuildMenuProps> = ({
     return allowedTowers.includes(baseType);
   };
 
-  const previewTowerId = previewType ? BASE_TOWER_IDS[previewType] : null;
+  const previewTowerId = previewType ? BASE_TOWER_ID_BY_TYPE[previewType] : null;
   const previewDef = previewTowerId ? TOWERS[previewTowerId] : null;
   const previewLoc = previewTowerId ? getTowerText(previewTowerId) : null;
   const previewCost = previewTowerId
@@ -120,7 +192,7 @@ export const RadialBuildMenu: React.FC<RadialBuildMenuProps> = ({
       return;
     }
 
-    const towerId = BASE_TOWER_IDS[baseType];
+    const towerId = BASE_TOWER_ID_BY_TYPE[baseType];
     const cost = getEffectiveTowerCost(towerId, unlockedTechNodes);
     if (gold < cost) {
       haptics.notifyWarning();
@@ -187,21 +259,24 @@ export const RadialBuildMenu: React.FC<RadialBuildMenuProps> = ({
             </button>
           )}
 
-          {RADIAL_SLOTS.map((item) => {
-            const towerId = BASE_TOWER_IDS[item.baseType];
+          {activeDeck.map((baseType, idx) => {
+            const pos = RADIAL_POSITIONS[idx];
+            if (!pos) return null;
+            const meta = TOWER_ARCHETYPE_META[baseType];
+            const towerId = BASE_TOWER_ID_BY_TYPE[baseType];
             const loc = getTowerText(towerId);
             const cost = getEffectiveTowerCost(towerId, unlockedTechNodes);
-            const allowed = isAllowed(item.baseType);
+            const allowed = isAllowed(baseType);
             const affordable = allowed && gold >= cost;
-            const isSelected = previewType === item.baseType;
+            const isSelected = previewType === baseType;
 
             return (
               <button
-                key={item.baseType}
+                key={baseType}
                 type="button"
-                onClick={() => handleOptionClick(item.baseType)}
+                onClick={() => handleOptionClick(baseType)}
                 style={{
-                  transform: `translate(${item.dx}px, ${item.dy}px)`,
+                  transform: `translate(${pos.dx}px, ${pos.dy}px)`,
                 }}
                 className={`absolute flex h-[74px] w-[74px] flex-col items-center justify-center rounded-2xl border-2 p-1 shadow-xl transition ${
                   !allowed
@@ -209,12 +284,12 @@ export const RadialBuildMenu: React.FC<RadialBuildMenuProps> = ({
                     : isSelected
                       ? 'scale-110 border-amber-300 bg-gradient-to-b from-amber-900/95 to-stone-950 ring-2 ring-amber-300/60'
                       : affordable
-                        ? `${item.accent} bg-gradient-to-b from-stone-800/95 to-stone-950/95 hover:scale-105`
+                        ? `${meta.accent} bg-gradient-to-b from-stone-800/95 to-stone-950/95 hover:scale-105`
                         : 'border-stone-700 bg-stone-950/90 opacity-65'
                 }`}
               >
-                <span className="absolute -left-1.5 -top-1.5 hidden sm:flex h-4 w-4 items-center justify-center rounded-full border border-amber-400/60 bg-stone-950 font-mono text-[9px] font-bold text-amber-300">
-                  {item.hotkey}
+                <span className="absolute -left-1.5 -top-1.5 hidden h-4 w-4 items-center justify-center rounded-full border border-amber-400/60 bg-stone-950 font-mono text-[9px] font-bold text-amber-300 sm:flex">
+                  {pos.hotkey}
                 </span>
 
                 {!allowed && (
@@ -227,10 +302,10 @@ export const RadialBuildMenu: React.FC<RadialBuildMenuProps> = ({
                   src={`/assets/towers/${towerId}.png`}
                   alt={loc.name}
                   className="h-9 w-9 object-contain drop-shadow"
-                  fallback={item.fallbackIcon}
+                  fallback={meta.fallbackIcon}
                 />
-                <span className="mt-0.5 text-[10px] font-bold leading-none text-amber-100">
-                  {t(item.labelKey)}
+                <span className="mt-0.5 max-w-full truncate text-[10px] font-bold leading-none text-amber-100">
+                  {t(meta.labelKey)}
                 </span>
                 <span
                   className={`mt-0.5 flex items-center gap-0.5 font-mono text-[10px] font-extrabold leading-none ${

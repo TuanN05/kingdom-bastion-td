@@ -39,10 +39,18 @@ export const UI_STRINGS_EN = {
   'towerLine.barracks': 'Barracks Garrisons',
   'towerLine.mage': 'Arcane Mage Spires',
   'towerLine.artillery': 'Siege Artillery',
+  'towerLine.frost': 'Frost Spires',
+  'towerLine.tesla': 'Storm Conduits',
+  'towerLine.alchemist': 'Plague Alchemists',
+  'towerLine.sun': 'Sun Sanctums',
   'towerLine.archerShort': 'Archer',
   'towerLine.barracksShort': 'Barracks',
   'towerLine.mageShort': 'Mage',
   'towerLine.artilleryShort': 'Artillery',
+  'towerLine.frostShort': 'Frost',
+  'towerLine.teslaShort': 'Tesla',
+  'towerLine.alchemistShort': 'Alchemist',
+  'towerLine.sunShort': 'Sun',
 
   // Enemy Traits
   'trait.swarm': 'Swarm',
@@ -186,6 +194,19 @@ export const UI_STRINGS_EN = {
   'toast.achievementUnlocked': 'Achievement Unlocked!',
   'toast.starReward': '+{stars}★ Earned',
 
+  // 4-Tower Pre-Battle Loadout Picker
+  'loadout.title': 'Tower Loadout',
+  'loadout.subtitle': 'Choose 4 tower archetypes to deploy in battle',
+  'loadout.activeDeck': 'Active Deck',
+  'loadout.changeLoadout': 'Customize Deck',
+  'loadout.pickedCount': '{count} / 4 Selected',
+  'loadout.pickExactlyFour': 'Select exactly 4 towers to confirm',
+  'loadout.resetDefault': 'Default 4',
+  'loadout.confirm': 'Save Loadout',
+  'loadout.selected': 'Equipped',
+  'loadout.tapToToggle': 'Tap to equip / unequip',
+  'loadout.ironOverrideNote': 'Iron Mode restricts this stage to its fixed 2-tower challenge deck.',
+
   // Royal Library / Codex
   'codex.title': 'Royal Library',
   'codex.subtitle': 'Tactical Archives of the Kingdom Bastion',
@@ -238,6 +259,8 @@ export const UI_STRINGS_EN = {
   'codex.autoErupts': 'Auto every {sec}s',
   'codex.unlockCondition': 'Unlock: {stars}★ Total',
   'codex.garrisonDetail': '{count}× Units • {hp} HP • {dmg} DMG • {armor}% Armor',
+  'codex.nativeRegion': 'Native Region',
+  'codex.allRegions': 'All Frontiers',
 
   // Tech Tree Screen
   'tech.title': 'Royal Tech Tree',
@@ -402,6 +425,14 @@ export const UI_STRINGS_EN = {
   'vfx.t4Upgrade.mage_4b': 'Feel the frost!',
   'vfx.t4Upgrade.artillery_4a': 'Hellfire ready!',
   'vfx.t4Upgrade.artillery_4b': 'High voltage!',
+  'vfx.t4Upgrade.frost_4a': 'Winter reigns!',
+  'vfx.t4Upgrade.frost_4b': 'Piercing chill!',
+  'vfx.t4Upgrade.tesla_4a': 'Storm unleashed!',
+  'vfx.t4Upgrade.tesla_4b': 'Maximum charge!',
+  'vfx.t4Upgrade.alchemist_4a': 'Blight brewed!',
+  'vfx.t4Upgrade.alchemist_4b': 'Wildfire primed!',
+  'vfx.t4Upgrade.sun_4a': 'Solar judgement!',
+  'vfx.t4Upgrade.sun_4b': 'Bells of dawn!',
 } as const;
 
 export type UiStringKey = keyof typeof UI_STRINGS_EN;
@@ -445,10 +476,18 @@ export const UI_STRINGS_VI: Record<UiStringKey, string> = {
   'towerLine.barracks': 'Doanh Trại Lính',
   'towerLine.mage': 'Tháp Pháp Sư',
   'towerLine.artillery': 'Pháo Đài Công Thành',
+  'towerLine.frost': 'Tháp Băng Giá',
+  'towerLine.tesla': 'Tháp Sét Bão Tố',
+  'towerLine.alchemist': 'Tháp Giả Kim Độc',
+  'towerLine.sun': 'Thánh Đường Mặt Trời',
   'towerLine.archerShort': 'Cung Thủ',
   'towerLine.barracksShort': 'Doanh Trại',
   'towerLine.mageShort': 'Pháp Sư',
   'towerLine.artilleryShort': 'Pháo Đài',
+  'towerLine.frostShort': 'Băng Giá',
+  'towerLine.teslaShort': 'Sét Bão',
+  'towerLine.alchemistShort': 'Giả Kim',
+  'towerLine.sunShort': 'Mặt Trời',
 
   // Enemy Traits
   'trait.swarm': 'Đông Đúc',
@@ -592,6 +631,19 @@ export const UI_STRINGS_VI: Record<UiStringKey, string> = {
   'toast.achievementUnlocked': 'Mở Khóa Thành Tựu!',
   'toast.starReward': '+{stars}★ Thưởng',
 
+  // 4-Tower Pre-Battle Loadout Picker
+  'loadout.title': 'Bộ 4 Tháp Xuất Trận',
+  'loadout.subtitle': 'Chọn 4 loại tháp canh mang vào chiến trường',
+  'loadout.activeDeck': 'Đội Hình Tháp',
+  'loadout.changeLoadout': 'Đổi Bộ Tháp',
+  'loadout.pickedCount': 'Đã chọn {count} / 4',
+  'loadout.pickExactlyFour': 'Hãy chọn đủ 4 loại tháp để xác nhận',
+  'loadout.resetDefault': 'Mặc Định',
+  'loadout.confirm': 'Lưu Bộ Tháp',
+  'loadout.selected': 'Đang Mang',
+  'loadout.tapToToggle': 'Chạm để chọn / bỏ chọn',
+  'loadout.ironOverrideNote': 'Chế độ Thiết Giáp dùng bộ 2 tháp cố định của ải này.',
+
   // Royal Library / Codex
   'codex.title': 'Thư Viện Hoàng Gia',
   'codex.subtitle': 'Binh Thư Chiến Thuật Vương Quốc Thành Trì',
@@ -644,6 +696,8 @@ export const UI_STRINGS_VI: Record<UiStringKey, string> = {
   'codex.autoErupts': 'Tự kích mỗi {sec}g',
   'codex.unlockCondition': 'Mở Khóa: Tổng {stars}★',
   'codex.garrisonDetail': '{count}× Lính • {hp} Máu • {dmg} Công • {armor}% Giáp',
+  'codex.nativeRegion': 'Vùng Bản Địa',
+  'codex.allRegions': 'Mọi Chiến Tuyến',
 
   // Tech Tree Screen
   'tech.title': 'Cây Công Nghệ',
@@ -808,6 +862,14 @@ export const UI_STRINGS_VI: Record<UiStringKey, string> = {
   'vfx.t4Upgrade.mage_4b': 'Cảm nhận băng giá!',
   'vfx.t4Upgrade.artillery_4a': 'Lửa địa ngục sẵn sàng!',
   'vfx.t4Upgrade.artillery_4b': 'Cao áp sẵn sàng!',
+  'vfx.t4Upgrade.frost_4a': 'Mùa đông ngự trị!',
+  'vfx.t4Upgrade.frost_4b': 'Thương băng sẵn sàng!',
+  'vfx.t4Upgrade.tesla_4a': 'Bão sét khai hỏa!',
+  'vfx.t4Upgrade.tesla_4b': 'Quá tải cực đại!',
+  'vfx.t4Upgrade.alchemist_4a': 'Dịch hạch hoàn tất!',
+  'vfx.t4Upgrade.alchemist_4b': 'Hỏa kim lên nòng!',
+  'vfx.t4Upgrade.sun_4a': 'Phán quyết thái dương!',
+  'vfx.t4Upgrade.sun_4b': 'Chuông bình minh vang!',
 };
 
 export const UI_STRINGS: Record<LanguageCode, Record<UiStringKey, string>> = {

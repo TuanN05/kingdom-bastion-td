@@ -163,6 +163,22 @@ export function ensureVfxTextures(scene: Phaser.Scene): void {
     g.destroy();
   }
 
+  if (!scene.textures.exists('vfx.acid_decal')) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0x15803d, 0.34);
+    g.fillEllipse(32, 32, 58, 42);
+    g.fillStyle(0x4ade80, 0.42);
+    g.fillEllipse(32, 32, 40, 28);
+    g.fillStyle(0xbef264, 0.65);
+    g.fillCircle(24, 28, 4.5);
+    g.fillCircle(39, 34, 3.5);
+    g.fillCircle(32, 24, 2.5);
+    g.lineStyle(1.5, 0x86efac, 0.55);
+    g.strokeEllipse(32, 32, 48, 34);
+    g.generateTexture('vfx.acid_decal', 64, 64);
+    g.destroy();
+  }
+
   if (!scene.textures.exists('vfx.leaf')) {
     const g = scene.make.graphics({ x: 0, y: 0 }, false);
     g.fillStyle(0xffffff, 1);
@@ -296,6 +312,8 @@ export function ensureFallbackTextures(scene: Phaser.Scene): void {
     'proj.lightning',
     'proj.meteor',
     'proj.fireball',
+    'proj.acid_flask',
+    'proj.sun_beam',
   ];
   for (const pk of projKeys) {
     if (!scene.textures.exists(pk)) {
@@ -371,6 +389,10 @@ function generateTowerFallback(scene: Phaser.Scene, towerId: TowerId, key: strin
     barracks: { body: 0x64748b, roof: 0x2563eb, trim: 0xe2e8f0 },
     mage: { body: 0x4c1d95, roof: 0x9333ea, trim: 0x38bdf8 },
     artillery: { body: 0x374151, roof: 0xdc2626, trim: 0xf97316 },
+    frost: { body: 0x1e3a5f, roof: 0x38bdf8, trim: 0xe0f2fe },
+    tesla: { body: 0x334155, roof: 0x0284c7, trim: 0x7dd3fc },
+    alchemist: { body: 0x365314, roof: 0x22c55e, trim: 0xbef264 },
+    sun: { body: 0x92400e, roof: 0xf59e0b, trim: 0xfef9c3 },
   };
   const colors = colorMap[def.baseType];
   const scaleH = 42 + def.tier * 10;
@@ -425,6 +447,16 @@ function generateEnemyFallback(scene: Phaser.Scene, enemyId: EnemyId, key: strin
     shaman: { body: 0x15803d, accent: 0x86efac },
     necromancer: { body: 0x312e81, accent: 0x818cf8 },
     boss_warlord: { body: 0x7f1d1d, accent: 0xfbbf24 },
+    forest_troll: { body: 0x166534, accent: 0x84cc16 },
+    goblin_sapper: { body: 0x65a30d, accent: 0xf97316 },
+    bog_stalker: { body: 0x115e59, accent: 0x2dd4bf },
+    plague_toad: { body: 0x4d7c0f, accent: 0xa855f7 },
+    frost_yeti: { body: 0x94a3b8, accent: 0x38bdf8 },
+    ice_banshee: { body: 0x0369a1, accent: 0xe0f2fe },
+    magma_hound: { body: 0x7c2d12, accent: 0xfb923c },
+    ember_brute: { body: 0x451a03, accent: 0xf97316 },
+    obsidian_knight: { body: 0x1e1b4b, accent: 0xc084fc },
+    void_drake: { body: 0x3b0764, accent: 0xf43f5e },
   };
   const colors = paletteById[enemyId];
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
@@ -543,6 +575,24 @@ function generateProjectileFallback(scene: Phaser.Scene, key: string): void {
       g.lineBetween(8, 32, 26, 20);
       g.lineBetween(26, 20, 38, 44);
       g.lineBetween(38, 44, 56, 32);
+      break;
+    case 'proj.acid_flask':
+      g.fillStyle(0x22c55e, 0.9);
+      g.fillCircle(32, 36, 13);
+      g.fillStyle(0xbef264, 0.95);
+      g.fillCircle(29, 34, 6);
+      g.fillStyle(0x78350f, 1);
+      g.fillRect(28, 16, 8, 8);
+      g.lineStyle(2, 0x0f172a, 1);
+      g.strokeCircle(32, 36, 13);
+      break;
+    case 'proj.sun_beam':
+      g.lineStyle(10, 0xfbbf24, 0.55);
+      g.lineBetween(8, 32, 56, 32);
+      g.lineStyle(5, 0xfef9c3, 1);
+      g.lineBetween(12, 32, 56, 32);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(52, 32, 6);
       break;
     case 'proj.meteor':
     default:

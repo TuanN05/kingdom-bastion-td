@@ -122,15 +122,37 @@ const ENDLESS_PATHS = ['north_road', 'center_road', 'south_road'] as const;
 const ENDLESS_ROSTER: EnemyId[] = [
   'goblin',
   'wolf',
+  'goblin_sapper',
   'orc_knight',
   'dark_acolyte',
+  'forest_troll',
   'harpy',
+  'bog_stalker',
   'wraith',
   'shaman',
+  'plague_toad',
+  'golem',
+  'frost_yeti',
+  'ice_banshee',
+  'wyvern',
+  'magma_hound',
+  'necromancer',
+  'ember_brute',
+  'obsidian_knight',
+  'void_drake',
+];
+
+const ENDLESS_HEAVY_SET: ReadonlySet<EnemyId> = new Set([
   'golem',
   'wyvern',
   'necromancer',
-];
+  'forest_troll',
+  'plague_toad',
+  'frost_yeti',
+  'ember_brute',
+  'obsidian_knight',
+  'void_drake',
+]);
 
 /**
  * Deterministic HP multiplier for Endless Mode waves.
@@ -155,14 +177,13 @@ export function generateEndlessWave(waveNumber: number): WaveDefinition {
   const groups: WaveGroup[] = [];
 
   // Select 3 deterministic primary enemy archetypes plus optional support/boss
-  const tierCap = Math.min(ENDLESS_ROSTER.length, 5 + Math.floor(safeWave / 2));
+  const tierCap = Math.min(ENDLESS_ROSTER.length, 6 + Math.floor(safeWave * 0.75));
   const pickEnemy = (seed: number): EnemyId =>
     ENDLESS_ROSTER[(safeWave * 3 + seed * 5) % tierCap];
 
   for (let laneIdx = 0; laneIdx < ENDLESS_PATHS.length; laneIdx++) {
     const enemyId = pickEnemy(laneIdx + 1);
-    const isHeavy =
-      enemyId === 'golem' || enemyId === 'wyvern' || enemyId === 'necromancer';
+    const isHeavy = ENDLESS_HEAVY_SET.has(enemyId);
     const baseCount = isHeavy
       ? 2 + Math.floor(safeWave / 3)
       : 6 + Math.floor(safeWave * 1.15);

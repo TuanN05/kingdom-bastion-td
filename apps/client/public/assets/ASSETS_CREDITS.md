@@ -7,10 +7,11 @@ All visual and audio assets in **Kingdom Bastion TD** are either original projec
 ## 1. Hand-Painted Fantasy Key Art, Towers, Biome Maps, Props & Portraits
 - **Original Kingdom Bastion TD Hand-Painted Master Sheets** (`assets-packs/painted-art/`):
   - `ui.title_bg` (`1280x720` sunset bastion splash art) and `ui.world_map_bg` (`1280x720` illustrated continent world map), `portrait.ignis`, 3 interactive map landmarks (`scout_windmill`, `royal_ballista`, `rune_shrine`), articulated Ignis the Pyromancer rig, `proj.fireball`, and `vfx.phoenix` (`tools/build-package-bc-assets.py`)
-  - All 21 tower sprites (`tower.slot`, `tower.archer_1..4b`, `tower.barracks_1..4b`, `tower.mage_1..4b`, `tower.artillery_1..4b`, `192x192` RGBA, including dedicated `towers_tier3.jpg` Tier-3 towers, 6 open-top battle bases, 6 rotating `turrets_and_crystals.jpg` turrets/crystals, 4 painterly mini medieval archers, and `topper.rune_seal`)
+  - All 41 tower sprites (`tower.slot`, `tower.archer_1..4b`, `tower.barracks_1..4b`, `tower.mage_1..4b`, `tower.artillery_1..4b`, plus the 4 expansion archetypes `tower.frost_1..4b`, `tower.tesla_1..4b`, `tower.alchemist_1..4b`, `tower.sun_1..4b` from `sheet_new_towers_frost_tesla.jpg` & `sheet_new_towers_alchemist_sun.jpg` via `tools/build-towers-enemies-v2.py`, all `192x192` RGBA, plus 6 open-top battle bases, 6 rotating turrets/crystals, 4 painterly mini archers, and `topper.rune_seal`)
+  - 10 hand-painted signature regional enemy sprites (`enemy.forest_troll`, `enemy.goblin_sapper`, `enemy.bog_stalker`, `enemy.plague_toad`, `enemy.frost_yeti`, `enemy.ice_banshee`, `enemy.magma_hound`, `enemy.ember_brute`, `enemy.obsidian_knight`, `enemy.void_drake`, `128x128` RGBA from `sheet_region_enemies_1_3.jpg` & `volcanic_enemies_sprite_sheet.jpg` via `tools/build-towers-enemies-v2.py`)
   - All 16 smooth-spline biome maps (`map.map_01`..`map.endless` + 10 campaign expansion stages via `tools/build-region-maps.py`, `1280x720`) composited from hand-painted biome grounds, wagon/basalt roads, trees, snow pines, swamp willows, volcanic rocks, and gatehouse
   - High-resolution portraits (`portrait.sir_roland`, `portrait.lyra`, `portrait.boss_warlord`, `256x256`) and battlefield props (`prop.bastion_gate`, `prop.spawn_portal`)
-  - Projectiles (`proj.*`) and UI icons (`icon.*`)
+  - Projectiles (`proj.*`, including `proj.acid_flask` and `proj.sun_beam` `48x48` RGBA) and UI icons (`icon.*`)
   - Articulated 4× supersampled painterly Hero parts (`apps/client/public/assets/heroes/*.png`: Sir Roland & Lyra bodies, capes, legs, weapons, memorials, and `vfx.hero_cleave` via `tools/build-hero-overhaul.py`)
   - **License**: Original project assets — **CC0 1.0 Universal (Public Domain)**
 

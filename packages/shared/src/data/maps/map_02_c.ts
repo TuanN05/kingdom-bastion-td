@@ -106,9 +106,9 @@ export const MAP_02_C: MapDefinition = {
       earlyCallBonus: 32,
       prepTime: 13,
       groups: [
-        { enemyId: 'shaman', count: 3, interval: 2.3, delay: 0, pathId: 'upper_mire' },
-        { enemyId: 'orc_knight', count: 7, interval: 1.35, delay: 1, pathId: 'upper_mire' },
-        { enemyId: 'dark_acolyte', count: 8, interval: 1.05, delay: 2, pathId: 'lower_mire' },
+        { enemyId: 'plague_toad', count: 2, interval: 3.5, delay: 0, pathId: 'upper_mire' },
+        { enemyId: 'orc_knight', count: 6, interval: 1.35, delay: 1, pathId: 'upper_mire' },
+        { enemyId: 'bog_stalker', count: 7, interval: 0.9, delay: 2, pathId: 'lower_mire' },
       ],
     },
     {
@@ -156,8 +156,8 @@ export const MAP_02_C: MapDefinition = {
       earlyCallBonus: 48,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 3.6, delay: 0, pathId: 'lower_mire' },
-        { enemyId: 'wraith', count: 10, interval: 0.9, delay: 1, pathId: 'upper_mire' },
+        { enemyId: 'plague_toad', count: 4, interval: 3.0, delay: 0, pathId: 'lower_mire' },
+        { enemyId: 'bog_stalker', count: 10, interval: 0.85, delay: 1, pathId: 'upper_mire' },
         { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'lower_mire' },
       ],
     },
@@ -188,9 +188,9 @@ export const MAP_02_C: MapDefinition = {
       prepTime: 16,
       groups: [
         { enemyId: 'golem', count: 3, interval: 3.4, delay: 0, pathId: 'upper_mire' },
-        { enemyId: 'golem', count: 3, interval: 3.4, delay: 1.5, pathId: 'lower_mire' },
+        { enemyId: 'plague_toad', count: 4, interval: 2.9, delay: 1.5, pathId: 'lower_mire' },
         { enemyId: 'necromancer', count: 4, interval: 2.6, delay: 2, pathId: 'upper_mire' },
-        { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'lower_mire' },
+        { enemyId: 'bog_stalker', count: 10, interval: 0.8, delay: 3, pathId: 'lower_mire' },
         { enemyId: 'wyvern', count: 5, interval: 2.2, delay: 5, pathId: 'upper_mire' },
       ],
     },

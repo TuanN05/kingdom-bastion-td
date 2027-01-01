@@ -3,6 +3,7 @@ import {
   calculateTotalEarnedStars,
   isHeroUnlocked,
   MAP_LIST,
+  normalizeTowerLoadout,
   SAVE_SCHEMA_VERSION,
   type AchievementId,
   type EnemyId,
@@ -151,6 +152,9 @@ export function mergeSavePayloads(local: SavePayload, remote: SavePayload): Save
         remote.profile.totalGamesPlayed,
       ),
       unlockedTechNodes,
+      selectedTowers: normalizeTowerLoadout(
+        primary.profile.selectedTowers ?? secondary.profile.selectedTowers,
+      ),
       mapProgress: mergedMapProgress,
       heroProgress: mergedHeroProgress,
       audio: primary.profile.audio,

@@ -470,6 +470,20 @@ html[lang='vi'] .font-display {
     0 18px 48px rgba(0, 0, 0, 0.82);
 }
 
+/* Bulletproof 4-Tower Loadout Picker Grid (2 cols mobile, 4 cols sm+) */
+.kb-loadout-grid {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .kb-loadout-grid {
+    gap: 0.625rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* Compact Landscape Mobile Adjustments (e.g. 844x390 Android) */
 @media (max-height: 460px) {
   .kb-compact-text {

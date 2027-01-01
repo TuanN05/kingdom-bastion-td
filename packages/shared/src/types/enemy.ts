@@ -1,3 +1,5 @@
+import type { RegionId } from './map.js';
+
 export type EnemyId =
   | 'goblin'
   | 'wolf'
@@ -9,7 +11,17 @@ export type EnemyId =
   | 'wyvern'
   | 'shaman'
   | 'necromancer'
-  | 'boss_warlord';
+  | 'boss_warlord'
+  | 'forest_troll'
+  | 'goblin_sapper'
+  | 'bog_stalker'
+  | 'plague_toad'
+  | 'frost_yeti'
+  | 'ice_banshee'
+  | 'magma_hound'
+  | 'ember_brute'
+  | 'obsidian_knight'
+  | 'void_drake';
 
 export type EnemyTrait =
   | 'swarm'
@@ -57,6 +69,8 @@ export interface EnemyDefinition {
   radius: number;
   traits: EnemyTrait[];
   ability?: EnemyAbility;
+  /** Optional home region for signature biome enemies */
+  nativeRegion?: RegionId;
   /** Sprite key in manifest.json */
   assetKey: `enemy.${EnemyId}`;
 }

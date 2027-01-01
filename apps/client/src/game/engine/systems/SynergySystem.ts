@@ -17,9 +17,30 @@ function isArtilleryMortar(towerType?: TowerId): boolean {
   );
 }
 
+function isTeslaTower(towerType?: TowerId): boolean {
+  return (
+    towerType === 'artillery_4b' ||
+    towerType === 'tesla_1' ||
+    towerType === 'tesla_2' ||
+    towerType === 'tesla_3' ||
+    towerType === 'tesla_4a' ||
+    towerType === 'tesla_4b'
+  );
+}
+
+function isSunTower(towerType?: TowerId): boolean {
+  return (
+    towerType === 'sun_1' ||
+    towerType === 'sun_2' ||
+    towerType === 'sun_3' ||
+    towerType === 'sun_4a' ||
+    towerType === 'sun_4b'
+  );
+}
+
 /**
- * Computes pre-hit Shatter multiplier (+45% when Slowed/Stunned enemy is struck
- * by non-Tesla Artillery or Marksman archer_4a).
+ * Computes pre-hit Shatter eligibility (+45% when Slowed/Stunned enemy is struck
+ * by non-Tesla Artillery, Marksman archer_4a, or Rime Lancer frost_4b).
  */
 export function isShatterEligible(
   enemy: SimEnemy,
@@ -28,14 +49,18 @@ export function isShatterEligible(
   const isChilledOrFrozen =
     (enemy.slowRemaining > 0 && enemy.slowFactor > 0) || enemy.stunRemaining > 0;
   if (!isChilledOrFrozen) return false;
-  return sourceTowerType === 'archer_4a' || isArtilleryMortar(sourceTowerType);
+  return (
+    sourceTowerType === 'archer_4a' ||
+    sourceTowerType === 'frost_4b' ||
+    isArtilleryMortar(sourceTowerType)
+  );
 }
 
 /**
  * Triggers post-hit Elemental Synergies:
  * - SHATTER: 75px glacial AOE burst (40% of hit dmg) when Shatter-eligible hit lands
- * - SUPERCONDUCT: Poisoned enemy hit by Tesla Coil (artillery_4b) -> 40% armor & MR shred for 4s
- * - INFERNO: Burning enemy hit by Arcane Spire (mage_4a), Sir Roland, or Ignis -> AoE True Damage detonation & burn spread
+ * - SUPERCONDUCT: Poisoned or Chilled/Frozen enemy hit by Storm Conduit (tesla_*) or Tesla Coil (artillery_4b) -> 40% armor & MR shred for 4s
+ * - INFERNO: Burning enemy hit by Arcane Spire (mage_4a), Wildfire Chemist (alchemist_4b), Sun Sanctum (sun_*), Sir Roland, or Ignis -> AoE True Damage detonation & burn spread
  */
 export function triggerPostHitSynergies(params: {
   ctx: SimContext;
@@ -46,6 +71,7 @@ export function triggerPostHitSynergies(params: {
   sourceTowerType?: TowerId;
   sourceHeroId?: HeroId;
   wasShatter: boolean;
+  wasChilledBeforeHit?: boolean;
   wasPoisonedBeforeHit: boolean;
   wasBurningBeforeHit: boolean;
   burnDpsBeforeHit: number;
@@ -60,6 +86,7 @@ export function triggerPostHitSynergies(params: {
     sourceTowerType,
     sourceHeroId,
     wasShatter,
+    wasChilledBeforeHit = false,
     wasPoisonedBeforeHit,
     wasBurningBeforeHit,
     burnDpsBeforeHit,
@@ -93,8 +120,8 @@ export function triggerPostHitSynergies(params: {
     });
   }
 
-  // 2. SUPERCONDUCT: Poisoned enemy hit by Tesla Coil (artillery_4b) -> 40% Armor & MR shred for 4s
-  if (wasPoisonedBeforeHit && sourceTowerType === 'artillery_4b') {
+  // 2. SUPERCONDUCT: Poisoned or Chilled/Frozen enemy hit by Tesla Coil / Storm Conduit -> 40% Armor & MR shred for 4s
+  if ((wasPoisonedBeforeHit || wasChilledBeforeHit) && isTeslaTower(sourceTowerType)) {
     if (!enemy.dead) {
       applyShred(enemy, 0.4, 4.0);
     }
@@ -107,9 +134,11 @@ export function triggerPostHitSynergies(params: {
     });
   }
 
-  // 3. INFERNO: Burning enemy hit by mage_4a, sir_roland, or ignis -> AoE True Damage detonation + burn spread
+  // 3. INFERNO: Burning enemy hit by mage_4a, alchemist_4b, sun_*, sir_roland, or ignis -> AoE True Damage detonation + burn spread
   const canTriggerInferno =
     sourceTowerType === 'mage_4a' ||
+    sourceTowerType === 'alchemist_4b' ||
+    isSunTower(sourceTowerType) ||
     sourceHeroId === 'sir_roland' ||
     sourceHeroId === 'ignis';
 
@@ -153,7 +182,7 @@ export function triggerPostHitSynergies(params: {
 
 /**
  * Evaluates HOLY RALLY synergy for a Paladin (barracks_4a):
- * Active whenever within 180px of a living Sir Roland or any Mage tower.
+ * Active whenever within 180px of a living Sir Roland, any Mage tower, or any Sun Sanctum.
  */
 export function evaluateHolyRallyForAlly(
   ctx: SimContext,
@@ -178,7 +207,7 @@ export function evaluateHolyRallyForAlly(
 
   if (!nearSource) {
     for (const tower of ctx.towers) {
-      if (tower.baseType !== 'mage') continue;
+      if (tower.baseType !== 'mage' && tower.baseType !== 'sun') continue;
       if (distanceSq(ally.x, ally.y, tower.x, tower.y) <= rSq) {
         nearSource = true;
         break;

@@ -34,6 +34,7 @@ import {
   BossHealthBar,
   BottomActionBar,
   EarlyWaveButton,
+  getActiveBuildDeck,
   NewEnemyToast,
   RadialBuildMenu,
   TopBar,
@@ -49,13 +50,6 @@ interface BattleScreenProps {
   onOpenSettings: () => void;
   onLaunchMap: (nextMapId: MapId, nextMode?: GameMode) => void;
 }
-
-const HOTKEY_BUILD_MAP: Record<string, TowerBaseType> = {
-  '1': 'archer',
-  '2': 'barracks',
-  '3': 'mage',
-  '4': 'artillery',
-};
 
 const TUTORIAL_STEP_KEYS = [
   'tutorial.step1',
@@ -199,6 +193,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       unlockedTechNodes: currentSave.profile.unlockedTechNodes,
       difficulty,
       mode: effectiveMode,
+      selectedTowers: currentSave.profile.selectedTowers,
       knownEnemies: currentSave.profile.discoveredEnemies ?? [],
       remoteConfig: remoteConfig ?? undefined,
     };
@@ -659,15 +654,22 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         return;
       }
 
-      const buildType = HOTKEY_BUILD_MAP[e.key];
-      const state = useBattleStore.getState();
-      if (
-        buildType &&
-        state.selectedSlotId &&
-        (!state.snapshot?.allowedTowers || state.snapshot.allowedTowers.includes(buildType))
-      ) {
-        e.preventDefault();
-        handleBuildTower(state.selectedSlotId, buildType);
+      if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        const state = useBattleStore.getState();
+        const activeDeck = getActiveBuildDeck(
+          state.selectedTowers,
+          state.snapshot?.allowedTowers,
+          state.snapshot?.mode,
+        );
+        const buildType = activeDeck[Number(e.key) - 1];
+        if (
+          buildType &&
+          state.selectedSlotId &&
+          (!state.snapshot?.allowedTowers || state.snapshot.allowedTowers.includes(buildType))
+        ) {
+          e.preventDefault();
+          handleBuildTower(state.selectedSlotId, buildType);
+        }
       }
     };
 
@@ -847,6 +849,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               screenY={selectedSlotPos.y}
               gold={snapshot.gold}
               unlockedTechNodes={save.profile.unlockedTechNodes}
+              selectedTowers={snapshot.selectedTowers}
               allowedTowers={snapshot.allowedTowers}
               mode={snapshot.mode}
               onBuild={handleBuildTower}

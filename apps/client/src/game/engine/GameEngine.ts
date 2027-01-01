@@ -7,10 +7,10 @@ import {
   computeTechModifiers,
   getBattleStartingGold,
   getModeWaves,
+  normalizeTowerLoadout,
 } from '@kingdom-bastion/shared';
 import type {
   ActiveBossSnapshot,
-  BattleSnapshot,
   GameEngineEvent,
   SelectedTowerSnapshot,
   SpellCooldownSnapshot,
@@ -22,6 +22,7 @@ import type {
 } from '@kingdom-bastion/shared';
 import type {
   BattleAchievementStats,
+  EngineBattleSnapshot,
   GameEngineConfig,
   IGameEngine,
   RenderAlly,
@@ -97,6 +98,9 @@ export class GameEngine implements IGameEngine {
     }
 
     const modeCfg = getModeWaves(map, config.mode ?? 'campaign');
+    const selectedTowers = normalizeTowerLoadout(config.selectedTowers);
+    const allowedTowers =
+      modeCfg.mode === 'iron' ? [...modeCfg.allowedTowers] : [...selectedTowers];
     const compiledPaths = map.paths.map(compilePath);
     const pathsById = new Map(compiledPaths.map((p) => [p.id, p]));
     const unlockedTechNodes = [...(config.unlockedTechNodes ?? [])];
@@ -126,7 +130,8 @@ export class GameEngine implements IGameEngine {
     this.ctx = {
       map,
       mode: modeCfg.mode,
-      allowedTowers: [...modeCfg.allowedTowers],
+      selectedTowers,
+      allowedTowers,
       modeWaves: modeCfg.waves,
       pathsById,
       compiledPaths,
@@ -478,7 +483,7 @@ export class GameEngine implements IGameEngine {
     };
   }
 
-  getSnapshot(): BattleSnapshot {
+  getSnapshot(): EngineBattleSnapshot {
     const ctx = this.ctx;
     const hero = ctx.hero;
     const heroDef = HEROES[hero.heroId];
@@ -523,6 +528,7 @@ export class GameEngine implements IGameEngine {
     return {
       mapId: ctx.map.id,
       mode: ctx.mode,
+      selectedTowers: [...ctx.selectedTowers],
       allowedTowers: [...ctx.allowedTowers],
       isEndless: ctx.map.isEndless,
       phase: ctx.phase,

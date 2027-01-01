@@ -119,7 +119,7 @@ export const MAP_04: MapDefinition = {
       prepTime: 14,
       groups: [
         { enemyId: 'necromancer', count: 3, interval: 3.2, delay: 0, pathId: 'lower_rim' },
-        { enemyId: 'wolf', count: 14, interval: 0.55, delay: 2, pathId: 'upper_rim' },
+        { enemyId: 'magma_hound', count: 10, interval: 0.68, delay: 2, pathId: 'upper_rim' },
         { enemyId: 'dark_acolyte', count: 8, interval: 1.0, delay: 4, pathId: 'lower_rim' },
       ],
     },
@@ -158,7 +158,7 @@ export const MAP_04: MapDefinition = {
       earlyCallBonus: 50,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 3.5, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'ember_brute', count: 3, interval: 3.6, delay: 0, pathId: 'upper_rim' },
         { enemyId: 'golem', count: 3, interval: 3.5, delay: 1, pathId: 'lower_rim' },
         { enemyId: 'wyvern', count: 5, interval: 2.2, delay: 4, pathId: 'upper_rim' },
       ],
@@ -200,11 +200,11 @@ export const MAP_04: MapDefinition = {
       earlyCallBonus: 75,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 5, interval: 2.8, delay: 0, pathId: 'upper_rim' },
-        { enemyId: 'golem', count: 5, interval: 2.8, delay: 1, pathId: 'lower_rim' },
+        { enemyId: 'ember_brute', count: 4, interval: 3.0, delay: 0, pathId: 'upper_rim' },
+        { enemyId: 'golem', count: 4, interval: 2.8, delay: 1, pathId: 'lower_rim' },
         { enemyId: 'necromancer', count: 5, interval: 2.5, delay: 2, pathId: 'upper_rim' },
         { enemyId: 'wyvern', count: 6, interval: 2.0, delay: 4, pathId: 'lower_rim' },
-        { enemyId: 'wraith', count: 12, interval: 0.8, delay: 6, pathId: 'upper_rim' },
+        { enemyId: 'magma_hound', count: 12, interval: 0.65, delay: 6, pathId: 'upper_rim' },
       ],
     },
   ],

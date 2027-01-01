@@ -114,8 +114,8 @@ export const MAP_05_A: MapDefinition = {
       earlyCallBonus: 46,
       prepTime: 14,
       groups: [
-        { enemyId: 'wyvern', count: 5, interval: 2.1, delay: 0, pathId: 'north_rampart' },
-        { enemyId: 'wyvern', count: 5, interval: 2.1, delay: 1, pathId: 'south_rampart' },
+        { enemyId: 'void_drake', count: 3, interval: 2.6, delay: 0, pathId: 'north_rampart' },
+        { enemyId: 'wyvern', count: 4, interval: 2.1, delay: 1, pathId: 'south_rampart' },
         { enemyId: 'harpy', count: 14, interval: 0.65, delay: 4, pathId: 'north_rampart' },
       ],
     },
@@ -144,7 +144,7 @@ export const MAP_05_A: MapDefinition = {
       earlyCallBonus: 58,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 5, interval: 2.9, delay: 0, pathId: 'north_rampart' },
+        { enemyId: 'obsidian_knight', count: 4, interval: 2.7, delay: 0, pathId: 'north_rampart' },
         { enemyId: 'golem', count: 4, interval: 3.1, delay: 1, pathId: 'south_rampart' },
         { enemyId: 'shaman', count: 5, interval: 1.75, delay: 2.5, pathId: 'north_rampart' },
       ],
@@ -197,9 +197,9 @@ export const MAP_05_A: MapDefinition = {
       earlyCallBonus: 84,
       prepTime: 17,
       groups: [
-        { enemyId: 'golem', count: 6, interval: 2.4, delay: 0, pathId: 'north_rampart' },
-        { enemyId: 'golem', count: 6, interval: 2.4, delay: 1, pathId: 'south_rampart' },
-        { enemyId: 'wyvern', count: 8, interval: 1.6, delay: 2, pathId: 'north_rampart' },
+        { enemyId: 'obsidian_knight', count: 5, interval: 2.4, delay: 0, pathId: 'north_rampart' },
+        { enemyId: 'golem', count: 5, interval: 2.4, delay: 1, pathId: 'south_rampart' },
+        { enemyId: 'void_drake', count: 5, interval: 2.0, delay: 2, pathId: 'north_rampart' },
         { enemyId: 'necromancer', count: 6, interval: 2.2, delay: 3, pathId: 'south_rampart' },
         { enemyId: 'shaman', count: 6, interval: 1.6, delay: 4, pathId: 'north_rampart' },
       ],

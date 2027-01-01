@@ -650,12 +650,12 @@ export class VfxPool {
   }
 
   /**
-   * Persistent scorched blast crater (5s) or crystalline frost patch (4s).
+   * Persistent scorched blast crater (5s), crystalline frost patch (4s), or bubbling acid pool (3.8s).
    */
   public spawnGroundDecal(
     x: number,
     y: number,
-    kind: 'crater' | 'frost',
+    kind: 'crater' | 'frost' | 'acid',
     radius = 52,
   ): void {
     const item = this.acquireDecal();
@@ -663,13 +663,19 @@ export class VfxPool {
 
     item.active = true;
     item.age = 0;
-    item.holdDuration = kind === 'crater' ? 3.4 : 2.6;
+    item.holdDuration = kind === 'crater' ? 3.4 : kind === 'acid' ? 2.4 : 2.6;
     item.fadeDuration = kind === 'crater' ? 1.6 : 1.4;
-    item.maxAlpha = kind === 'crater' ? 0.62 : 0.56;
+    item.maxAlpha = kind === 'crater' ? 0.62 : kind === 'acid' ? 0.64 : 0.56;
 
+    const texKey =
+      kind === 'crater'
+        ? 'vfx.crater'
+        : kind === 'acid'
+          ? 'vfx.acid_decal'
+          : 'vfx.frost_decal';
     const scale = Math.max(0.55, Math.min(1.85, radius / 44));
     item.sprite
-      .setTexture(kind === 'crater' ? 'vfx.crater' : 'vfx.frost_decal')
+      .setTexture(texKey)
       .setPosition(x, y + 4)
       .setScale(scale)
       .setRotation((Math.random() - 0.5) * 0.7)
@@ -1442,13 +1448,13 @@ export class VfxPool {
   }
 
   /**
-   * Directional muzzle flash + cannon smoke puff positioned at exact barrel muzzle tip.
+   * Directional muzzle flash + smoke / elemental flare positioned at exact muzzle tip.
    */
   public spawnMuzzleFlash(
     x: number,
     y: number,
     angle: number,
-    kind: 'artillery' | 'archer' | 'mage' | 'frost' | 'tesla',
+    kind: 'artillery' | 'archer' | 'mage' | 'frost' | 'tesla' | 'alchemist' | 'sun',
   ): void {
     if (kind === 'artillery') {
       this.spawnRing(x, y, 0xfb923c, 28, 0.22, 0.94);
@@ -1493,6 +1499,36 @@ export class VfxPool {
         gravity: 0,
         additive: true,
       });
+    } else if (kind === 'alchemist') {
+      this.spawnRing(x, y, 0x4ade80, 26, 0.24, 0.88);
+      this.spawnBurst(x, y, {
+        count: 6,
+        color: 0x86efac,
+        texture: 'vfx.circle',
+        speedMin: 24,
+        speedMax: 78,
+        scaleStart: 0.28,
+        scaleEnd: 0.04,
+        duration: 0.3,
+        gravity: 35,
+        additive: true,
+        angleCenter: angle,
+        angleSpread: 0.85,
+      });
+    } else if (kind === 'sun') {
+      this.spawnRing(x, y, 0xfef08a, 34, 0.24, 0.96);
+      this.spawnBurst(x, y, {
+        count: 8,
+        color: 0xfde047,
+        texture: 'vfx.spark',
+        speedMin: 34,
+        speedMax: 105,
+        scaleStart: 0.44,
+        scaleEnd: 0.05,
+        duration: 0.26,
+        gravity: 0,
+        additive: true,
+      });
     } else if (kind === 'mage' || kind === 'frost') {
       const color = kind === 'frost' ? 0x38bdf8 : 0xc084fc;
       this.spawnRing(x, y, color, 28, 0.24, 0.9);
@@ -1523,6 +1559,81 @@ export class VfxPool {
         angleSpread: 0.55,
       });
     }
+  }
+
+  /**
+   * Plague Alchemist emerald acid pool splash (or Wildfire amber-green burst).
+   */
+  public spawnAcidSplash(x: number, y: number, radius = 56, isWildfire = false): void {
+    this.spawnGroundDecal(x, y, 'acid', radius);
+    this.spawnRing(x, y, isWildfire ? 0xf97316 : 0x22c55e, radius, 0.36, 0.9);
+    this.spawnRing(x, y, 0xbef264, radius * 0.62, 0.24, 0.85);
+    this.spawnBurst(x, y, {
+      count: 10,
+      color: 0x4ade80,
+      texture: 'vfx.circle',
+      speedMin: 35,
+      speedMax: 120,
+      scaleStart: 0.32,
+      scaleEnd: 0.06,
+      duration: 0.4,
+      gravity: 95,
+      additive: true,
+    });
+    if (isWildfire) {
+      this.spawnBurst(x, y, {
+        count: 8,
+        color: 0xf97316,
+        texture: 'vfx.spark',
+        speedMin: 45,
+        speedMax: 135,
+        scaleStart: 0.45,
+        scaleEnd: 0.06,
+        duration: 0.38,
+        gravity: -30,
+        additive: true,
+      });
+    }
+  }
+
+  /**
+   * Sun Sanctum brilliant white-gold starburst impact.
+   */
+  public spawnSunImpact(x: number, y: number, radius = 48): void {
+    this.spawnRing(x, y, 0xfbbf24, radius, 0.32, 0.94);
+    this.spawnRing(x, y, 0xfef9c3, radius * 0.58, 0.22, 0.96);
+    this.spawnBurst(x, y, {
+      count: 9,
+      color: 0xfef08a,
+      texture: 'vfx.spark',
+      speedMin: 40,
+      speedMax: 130,
+      scaleStart: 0.46,
+      scaleEnd: 0.05,
+      duration: 0.3,
+      gravity: -15,
+      additive: true,
+    });
+  }
+
+  /**
+   * Frost Spire icy sapphire impact ring + crystal burst.
+   */
+  public spawnFrostImpact(x: number, y: number, radius = 48): void {
+    this.spawnGroundDecal(x, y, 'frost', radius);
+    this.spawnRing(x, y, 0x38bdf8, radius, 0.34, 0.9);
+    this.spawnBurst(x, y, {
+      count: 8,
+      color: 0xbae6fd,
+      texture: 'vfx.crystal',
+      speedMin: 35,
+      speedMax: 115,
+      scaleStart: 0.32,
+      scaleEnd: 0.05,
+      duration: 0.32,
+      gravity: 65,
+      additive: true,
+    });
   }
 
   /**

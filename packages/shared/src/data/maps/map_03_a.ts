@@ -92,9 +92,9 @@ export const MAP_03_A: MapDefinition = {
       earlyCallBonus: 32,
       prepTime: 13,
       groups: [
-        { enemyId: 'golem', count: 2, interval: 4.2, delay: 0, pathId: 'gorge_road' },
+        { enemyId: 'frost_yeti', count: 2, interval: 4.0, delay: 0, pathId: 'gorge_road' },
         { enemyId: 'shaman', count: 3, interval: 2.3, delay: 2, pathId: 'gorge_road' },
-        { enemyId: 'harpy', count: 10, interval: 0.85, delay: 3, pathId: 'cliff_road' },
+        { enemyId: 'ice_banshee', count: 6, interval: 1.05, delay: 3, pathId: 'cliff_road' },
       ],
     },
     {
@@ -142,8 +142,8 @@ export const MAP_03_A: MapDefinition = {
       earlyCallBonus: 48,
       prepTime: 15,
       groups: [
-        { enemyId: 'necromancer', count: 4, interval: 2.8, delay: 0, pathId: 'cliff_road' },
-        { enemyId: 'golem', count: 3, interval: 3.5, delay: 1, pathId: 'gorge_road' },
+        { enemyId: 'ice_banshee', count: 8, interval: 1.0, delay: 0, pathId: 'cliff_road' },
+        { enemyId: 'frost_yeti', count: 3, interval: 3.4, delay: 1, pathId: 'gorge_road' },
         { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'gorge_road' },
       ],
     },
@@ -173,11 +173,11 @@ export const MAP_03_A: MapDefinition = {
       earlyCallBonus: 65,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 4, interval: 3.1, delay: 0, pathId: 'gorge_road' },
-        { enemyId: 'wyvern', count: 6, interval: 1.9, delay: 1, pathId: 'cliff_road' },
+        { enemyId: 'frost_yeti', count: 4, interval: 3.0, delay: 0, pathId: 'gorge_road' },
+        { enemyId: 'wyvern', count: 5, interval: 1.9, delay: 1, pathId: 'cliff_road' },
         { enemyId: 'necromancer', count: 4, interval: 2.5, delay: 2, pathId: 'gorge_road' },
-        { enemyId: 'shaman', count: 4, interval: 1.9, delay: 3, pathId: 'cliff_road' },
-        { enemyId: 'wraith', count: 10, interval: 0.85, delay: 5, pathId: 'cliff_road' },
+        { enemyId: 'ice_banshee', count: 9, interval: 0.9, delay: 3, pathId: 'cliff_road' },
+        { enemyId: 'wraith', count: 8, interval: 0.85, delay: 5, pathId: 'cliff_road' },
       ],
     },
   ],

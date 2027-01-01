@@ -1,13 +1,15 @@
 import { create } from 'zustand';
-import type {
-  BattleEndedEvent,
-  BattleSnapshot,
-  EnemyId,
-  SelectedTowerSnapshot,
-  SubmitRunRequestDTO,
-  SubmitRunResponseDTO,
+import {
+  DEFAULT_TOWER_LOADOUT,
+  normalizeTowerLoadout,
+  type BattleEndedEvent,
+  type EnemyId,
+  type SelectedTowerSnapshot,
+  type SubmitRunRequestDTO,
+  type SubmitRunResponseDTO,
+  type TowerBaseType,
 } from '@kingdom-bastion/shared';
-import type { GameEngine } from '../game/engine';
+import type { EngineBattleSnapshot, GameEngine } from '../game/engine';
 import type { InteractionMode } from '../game/renderer';
 
 export interface ScreenPoint {
@@ -21,7 +23,8 @@ export interface WaveBannerState {
 }
 
 interface BattleStoreState {
-  snapshot: BattleSnapshot | null;
+  snapshot: EngineBattleSnapshot | null;
+  selectedTowers: TowerBaseType[];
   speed: 1 | 2 | 3;
   interactionMode: InteractionMode;
 
@@ -64,6 +67,7 @@ interface BattleStoreState {
 
 export const useBattleStore = create<BattleStoreState>((set, get) => ({
   snapshot: null,
+  selectedTowers: [...DEFAULT_TOWER_LOADOUT],
   speed: 1,
   interactionMode: 'default',
 
@@ -88,6 +92,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => ({
   resetBattleUi: (initialSpeed = 1, showTutorial = false) =>
     set({
       snapshot: null,
+      selectedTowers: [...DEFAULT_TOWER_LOADOUT],
       speed: initialSpeed,
       interactionMode: 'default',
       selectedSlotId: null,
@@ -115,6 +120,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => ({
 
     set({
       snapshot: snap,
+      selectedTowers: normalizeTowerLoadout(snap.selectedTowers),
       selectedTower: refreshedTower,
       selectedTowerId: refreshedTower ? selectedTowerId : null,
       selectedTowerPos: refreshedTower ? get().selectedTowerPos : null,

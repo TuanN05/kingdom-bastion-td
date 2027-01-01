@@ -106,8 +106,8 @@ export const MAP_04_A: MapDefinition = {
       earlyCallBonus: 38,
       prepTime: 14,
       groups: [
-        { enemyId: 'necromancer', count: 4, interval: 2.9, delay: 0, pathId: 'ash_gorge' },
-        { enemyId: 'wolf', count: 14, interval: 0.55, delay: 2, pathId: 'cinder_flank' },
+        { enemyId: 'necromancer', count: 3, interval: 2.9, delay: 0, pathId: 'ash_gorge' },
+        { enemyId: 'magma_hound', count: 10, interval: 0.68, delay: 2, pathId: 'cinder_flank' },
         { enemyId: 'dark_acolyte', count: 10, interval: 0.95, delay: 4, pathId: 'ash_gorge' },
       ],
     },
@@ -146,9 +146,9 @@ export const MAP_04_A: MapDefinition = {
       earlyCallBonus: 54,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 4, interval: 3.2, delay: 0, pathId: 'ash_gorge' },
+        { enemyId: 'ember_brute', count: 3, interval: 3.6, delay: 0, pathId: 'ash_gorge' },
         { enemyId: 'golem', count: 3, interval: 3.4, delay: 1.5, pathId: 'cinder_flank' },
-        { enemyId: 'wyvern', count: 5, interval: 2.1, delay: 4, pathId: 'ash_gorge' },
+        { enemyId: 'magma_hound', count: 10, interval: 0.7, delay: 4, pathId: 'ash_gorge' },
       ],
     },
     {
@@ -188,11 +188,11 @@ export const MAP_04_A: MapDefinition = {
       earlyCallBonus: 75,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 5, interval: 2.7, delay: 0, pathId: 'ash_gorge' },
-        { enemyId: 'golem', count: 5, interval: 2.7, delay: 1.5, pathId: 'cinder_flank' },
+        { enemyId: 'ember_brute', count: 4, interval: 3.0, delay: 0, pathId: 'ash_gorge' },
+        { enemyId: 'golem', count: 4, interval: 2.7, delay: 1.5, pathId: 'cinder_flank' },
         { enemyId: 'necromancer', count: 5, interval: 2.4, delay: 2, pathId: 'ash_gorge' },
         { enemyId: 'wyvern', count: 6, interval: 1.9, delay: 4, pathId: 'cinder_flank' },
-        { enemyId: 'wraith', count: 12, interval: 0.78, delay: 6, pathId: 'ash_gorge' },
+        { enemyId: 'magma_hound', count: 12, interval: 0.65, delay: 6, pathId: 'ash_gorge' },
       ],
     },
   ],

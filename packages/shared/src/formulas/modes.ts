@@ -1,12 +1,6 @@
+import { ALL_TOWER_BASE_TYPES } from '../data/towers.data.js';
 import type { GameMode, MapDefinition, WaveDefinition, WaveGroup } from '../types/map.js';
 import type { TowerBaseType } from '../types/tower.js';
-
-export const ALL_TOWER_BASE_TYPES: TowerBaseType[] = [
-  'archer',
-  'barracks',
-  'mage',
-  'artillery',
-];
 
 export interface ModeWaveConfig {
   mode: GameMode;

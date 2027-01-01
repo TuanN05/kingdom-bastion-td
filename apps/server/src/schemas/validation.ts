@@ -10,6 +10,7 @@ import {
   type RegionId,
   type SavePayload,
   type TechNodeId,
+  type TowerBaseType,
 } from '@kingdom-bastion/shared';
 
 export const MAP_IDS = [
@@ -42,6 +43,17 @@ export const REGION_IDS = [
 
 export const HERO_IDS = ['sir_roland', 'lyra', 'ignis'] as const satisfies readonly HeroId[];
 
+export const TOWER_BASE_TYPES = [
+  'archer',
+  'barracks',
+  'mage',
+  'artillery',
+  'frost',
+  'tesla',
+  'alchemist',
+  'sun',
+] as const satisfies readonly TowerBaseType[];
+
 export const ENEMY_IDS = [
   'goblin',
   'wolf',
@@ -54,6 +66,16 @@ export const ENEMY_IDS = [
   'shaman',
   'necromancer',
   'boss_warlord',
+  'forest_troll',
+  'goblin_sapper',
+  'bog_stalker',
+  'plague_toad',
+  'frost_yeti',
+  'ice_banshee',
+  'magma_hound',
+  'ember_brute',
+  'obsidian_knight',
+  'void_drake',
 ] as const satisfies readonly EnemyId[];
 
 export const ACHIEVEMENT_IDS = [
@@ -94,6 +116,7 @@ export const TECH_NODE_IDS = [
 export const mapIdSchema = z.enum(MAP_IDS);
 export const regionIdSchema = z.enum(REGION_IDS);
 export const heroIdSchema = z.enum(HERO_IDS);
+export const towerBaseTypeSchema = z.enum(TOWER_BASE_TYPES);
 export const enemyIdSchema = z.enum(ENEMY_IDS);
 export const achievementIdSchema = z.enum(ACHIEVEMENT_IDS);
 export const gameModeSchema = z.enum(GAME_MODES);
@@ -236,6 +259,7 @@ export const savePayloadSchema: z.ZodType<SavePayload, z.ZodTypeDef, unknown> = 
       }),
       audio: audioSettingsSchema,
       gameplay: gameplaySettingsSchema,
+      selectedTowers: z.array(towerBaseTypeSchema).max(4).optional(),
       discoveredEnemies: z.array(enemyIdSchema).optional(),
       unlockedAchievements: z.array(achievementIdSchema).optional(),
       seenRegions: z.array(regionIdSchema).optional(),

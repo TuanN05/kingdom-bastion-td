@@ -26,9 +26,17 @@ export function getEffectiveTowerDamage(ctx: SimContext, tower: SimTower): numbe
   let dmg = def.damage;
   if (def.baseType === 'archer' && ctx.techMods.archerDamagePct > 0) {
     dmg *= 1 + ctx.techMods.archerDamagePct;
-  } else if (def.baseType === 'mage' && ctx.techMods.mageDamagePct > 0) {
+  } else if (
+    (def.baseType === 'mage' || def.baseType === 'frost' || def.baseType === 'sun') &&
+    ctx.techMods.mageDamagePct > 0
+  ) {
     dmg *= 1 + ctx.techMods.mageDamagePct;
-  } else if (def.baseType === 'artillery' && ctx.techMods.artilleryDamagePct > 0) {
+  } else if (
+    (def.baseType === 'artillery' ||
+      def.baseType === 'tesla' ||
+      def.baseType === 'alchemist') &&
+    ctx.techMods.artilleryDamagePct > 0
+  ) {
     dmg *= 1 + ctx.techMods.artilleryDamagePct;
   }
   return Math.round(dmg);
@@ -37,7 +45,10 @@ export function getEffectiveTowerDamage(ctx: SimContext, tower: SimTower): numbe
 export function getEffectiveTowerAttackRate(ctx: SimContext, tower: SimTower): number {
   const def = TOWERS[tower.towerId];
   let rate = def.attackRate;
-  if (def.baseType === 'mage' && ctx.techMods.mageAttackRatePct > 0) {
+  if (
+    (def.baseType === 'mage' || def.baseType === 'frost' || def.baseType === 'sun') &&
+    ctx.techMods.mageAttackRatePct > 0
+  ) {
     rate *= 1 + ctx.techMods.mageAttackRatePct;
   }
   return rate;
@@ -47,7 +58,12 @@ export function getEffectiveSplashRadius(ctx: SimContext, tower: SimTower): numb
   const def = TOWERS[tower.towerId];
   const baseSplash = def.special?.splashRadius ?? 0;
   if (baseSplash <= 0) return 0;
-  if (def.baseType === 'artillery' && ctx.techMods.artillerySplashPct > 0) {
+  if (
+    (def.baseType === 'artillery' ||
+      def.baseType === 'tesla' ||
+      def.baseType === 'alchemist') &&
+    ctx.techMods.artillerySplashPct > 0
+  ) {
     return Math.round(baseSplash * (1 + ctx.techMods.artillerySplashPct));
   }
   return baseSplash;

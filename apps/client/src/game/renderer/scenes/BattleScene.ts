@@ -343,6 +343,24 @@ export class BattleScene extends Phaser.Scene {
           this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'tesla');
         } else if (event.projectileKey === 'proj.cannonball') {
           this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'artillery');
+        } else if (event.projectileKey === 'proj.acid_flask') {
+          this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'alchemist');
+          if (event.towerId === 'alchemist_4b') {
+            this.projectileViews.markWildfireProjectile(event.projectileId);
+            this.vfx.spawnBurst(muzzle.x, muzzle.y, {
+              count: 4,
+              color: 0xf97316,
+              texture: 'vfx.spark',
+              speedMin: 24,
+              speedMax: 72,
+              scaleStart: 0.34,
+              duration: 0.24,
+              gravity: -18,
+              additive: true,
+            });
+          }
+        } else if (event.projectileKey === 'proj.sun_beam') {
+          this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'sun');
         } else if (event.projectileKey === 'proj.frost_bolt') {
           this.vfx.spawnMuzzleFlash(muzzle.x, muzzle.y, angle, 'frost');
         } else if (event.projectileKey === 'proj.magic_bolt') {

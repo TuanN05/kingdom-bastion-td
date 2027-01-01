@@ -3,6 +3,7 @@ import type { EnemyId } from './enemy.js';
 import type { HeroId } from './hero.js';
 import type { MapId, RegionId } from './map.js';
 import type { TechNodeId } from './techTree.js';
+import type { TowerBaseType } from './tower.js';
 
 export interface AudioSettings {
   masterVolume: number;
@@ -50,6 +51,8 @@ export interface PlayerProfile {
   username: string;
   isGuest: boolean;
   selectedHeroId: HeroId;
+  /** Selected 4-tower pre-battle loadout (defaults to archer/barracks/mage/artillery) */
+  selectedTowers?: TowerBaseType[];
   totalStarsEarned: number;
   totalEnemiesDefeated: number;
   totalGamesPlayed: number;

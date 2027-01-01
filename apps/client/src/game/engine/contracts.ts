@@ -36,11 +36,16 @@ export interface GameEngineConfig {
   unlockedTechNodes: TechNodeId[];
   difficulty?: 'normal' | 'hard';
   mode?: GameMode;
+  selectedTowers?: TowerBaseType[];
   knownEnemies?: EnemyId[];
   remoteConfig?: RemoteBalanceConfig;
   /** Optional deterministic RNG function returning [0, 1) for tests */
   rng?: () => number;
 }
+
+export type EngineBattleSnapshot = BattleSnapshot & {
+  selectedTowers: TowerBaseType[];
+};
 
 export interface BattleAchievementStats {
   synergyCounts: Record<ElementalSynergyId, number>;
@@ -132,7 +137,9 @@ export type RenderProjectileKind =
   | 'cannonball'
   | 'lightning'
   | 'meteor'
-  | 'fireball';
+  | 'fireball'
+  | 'acid_flask'
+  | 'sun_beam';
 
 export interface RenderProjectile {
   instanceId: string;
@@ -174,7 +181,7 @@ export interface RenderState {
 
 export interface IGameEngine {
   step(dtSeconds: number): void;
-  getSnapshot(): BattleSnapshot;
+  getSnapshot(): EngineBattleSnapshot;
   getRenderState(): RenderState;
   subscribe(listener: (event: GameEngineEvent) => void): () => void;
   buildTower(slotId: string, baseType: TowerBaseType): boolean;

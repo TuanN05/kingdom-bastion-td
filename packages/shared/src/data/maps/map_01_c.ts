@@ -106,7 +106,7 @@ export const MAP_01_C: MapDefinition = {
       prepTime: 13,
       groups: [
         { enemyId: 'harpy', count: 8, interval: 1.05, delay: 0, pathId: 'north_trail' },
-        { enemyId: 'wolf', count: 10, interval: 0.65, delay: 2, pathId: 'south_trail' },
+        { enemyId: 'goblin_sapper', count: 9, interval: 0.65, delay: 2, pathId: 'south_trail' },
       ],
     },
     {
@@ -134,9 +134,9 @@ export const MAP_01_C: MapDefinition = {
       earlyCallBonus: 38,
       prepTime: 14,
       groups: [
-        { enemyId: 'golem', count: 2, interval: 4.4, delay: 0, pathId: 'south_trail' },
+        { enemyId: 'forest_troll', count: 3, interval: 3.2, delay: 0, pathId: 'south_trail' },
         { enemyId: 'shaman', count: 3, interval: 2.3, delay: 2, pathId: 'south_trail' },
-        { enemyId: 'wolf', count: 12, interval: 0.6, delay: 4, pathId: 'north_trail' },
+        { enemyId: 'goblin_sapper', count: 10, interval: 0.6, delay: 4, pathId: 'north_trail' },
       ],
     },
     {
@@ -175,11 +175,11 @@ export const MAP_01_C: MapDefinition = {
       earlyCallBonus: 60,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 3.6, delay: 0, pathId: 'north_trail' },
-        { enemyId: 'golem', count: 2, interval: 4.0, delay: 2, pathId: 'south_trail' },
-        { enemyId: 'orc_knight', count: 9, interval: 1.1, delay: 3, pathId: 'north_trail' },
-        { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'south_trail' },
-        { enemyId: 'harpy', count: 12, interval: 0.75, delay: 6, pathId: 'north_trail' },
+        { enemyId: 'golem', count: 2, interval: 3.6, delay: 0, pathId: 'north_trail' },
+        { enemyId: 'forest_troll', count: 4, interval: 2.8, delay: 2, pathId: 'south_trail' },
+        { enemyId: 'orc_knight', count: 8, interval: 1.1, delay: 3, pathId: 'north_trail' },
+        { enemyId: 'goblin_sapper', count: 10, interval: 0.58, delay: 4, pathId: 'south_trail' },
+        { enemyId: 'harpy', count: 11, interval: 0.75, delay: 6, pathId: 'north_trail' },
       ],
     },
   ],

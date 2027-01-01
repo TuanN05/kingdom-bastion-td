@@ -36,6 +36,10 @@ function projectileKindFromKey(key: string | null): RenderProjectileKind {
       return 'cannonball';
     case 'proj.lightning':
       return 'lightning';
+    case 'proj.acid_flask':
+      return 'acid_flask';
+    case 'proj.sun_beam':
+      return 'sun_beam';
     case 'proj.arrow':
     default:
       return 'arrow';
@@ -62,8 +66,8 @@ function fireTowerAtTarget(
 
   tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x);
 
-  // Tesla Coil (artillery_4b): instant chain lightning hitting up to chainCount targets INCLUDING flying
-  if (tower.towerId === 'artillery_4b' && special?.chainCount) {
+  // Chain Lightning towers: Tesla Coil (artillery_4b) AND Storm Conduit (tesla_1..4b)
+  if (special?.chainCount && special.chainCount > 0) {
     const chainCount = special.chainCount;
     const chainRange = special.chainRange ?? 115;
     const chainFalloff = special.chainFalloff ?? 0.85;
@@ -78,6 +82,9 @@ function fireTowerAtTarget(
       chainPoints.push({ x: current.x, y: current.y });
 
       const burnDps = (special.burnDps ?? 0) + ctx.techMods.artilleryBurnDpsAdd;
+      const wasChilledBeforeHit =
+        (current.slowRemaining > 0 && current.slowFactor > 0) ||
+        current.stunRemaining > 0;
       const wasPoisonedBeforeHit = current.poisonRemaining > 0 && current.poisonDps > 0;
       const wasBurningBeforeHit = current.burnRemaining > 0 && current.burnDps > 0;
       const burnDpsBeforeHit = current.burnDps;
@@ -92,6 +99,7 @@ function fireTowerAtTarget(
         isCrit,
         critMultiplier,
         damageMultiplier: bounceMult,
+        bonusGoldOnKill: special.bonusGoldOnKill ?? 0,
       });
 
       triggerPostHitSynergies({
@@ -102,14 +110,20 @@ function fireTowerAtTarget(
         sourceTowerId: tower.instanceId,
         sourceTowerType: tower.towerId,
         wasShatter: false,
+        wasChilledBeforeHit,
         wasPoisonedBeforeHit,
         wasBurningBeforeHit,
         burnDpsBeforeHit,
         burnRemainingBeforeHit,
       });
 
-      if (!current.dead && burnDps > 0) {
-        applyBurn(current, burnDps, 3.0, tower.instanceId);
+      if (!current.dead) {
+        if (burnDps > 0) {
+          applyBurn(current, burnDps, 3.0, tower.instanceId);
+        }
+        if (special.slowFactor && special.slowDuration) {
+          applySlow(current, special.slowFactor, special.slowDuration);
+        }
       }
 
       // Find next nearest enemy within chainRange (including flying!)
@@ -183,7 +197,12 @@ function fireTowerAtTarget(
   // Standard projectile towers + Tier-4 specials
   const splashRadius = getEffectiveSplashRadius(ctx, tower);
   const baseBurnDps = special?.burnDps ?? 0;
-  const techBurnDps = def.baseType === 'artillery' ? ctx.techMods.artilleryBurnDpsAdd : 0;
+  const techBurnDps =
+    def.baseType === 'artillery' ||
+    def.baseType === 'tesla' ||
+    def.baseType === 'alchemist'
+      ? ctx.techMods.artilleryBurnDpsAdd
+      : 0;
   const totalBurnDps = baseBurnDps + techBurnDps;
   const burnDuration =
     totalBurnDps > 0 ? (special?.burnDuration ?? 3.0) : 0;
@@ -193,23 +212,25 @@ function fireTowerAtTarget(
   const teleportBackDist =
     tower.towerId === 'mage_4a' && shotIndex % 4 === 0 ? 110 : 0;
 
-  // - Frost Sanctum (mage_4b): every 3rd shot freezes targets for 1.2s + spawns frost ground zone
-  const isFrostFreezeShot = tower.towerId === 'mage_4b' && shotIndex % 3 === 0;
+  // - Frost Sanctum (mage_4b) & Cryo Sovereign (frost_4a): every 3rd shot freezes targets for 1.2s + spawns frost ground zone
+  const isFrostFreezeShot =
+    (tower.towerId === 'mage_4b' || tower.towerId === 'frost_4a') &&
+    shotIndex % 3 === 0;
   const freezeDuration = isFrostFreezeShot ? 1.2 : 0;
 
-  // - Hellfire Mortar (artillery_4a): leaves lingering burn ground zone on every shell
-  const spawnZoneKind =
-    tower.towerId === 'artillery_4a'
-      ? 'burn'
-      : isFrostFreezeShot
-        ? 'frost'
-        : undefined;
-  const spawnZoneDuration =
-    tower.towerId === 'artillery_4a'
-      ? (special?.burnDuration ?? 4.0)
-      : isFrostFreezeShot
-        ? 2.5
-        : undefined;
+  // - Hellfire Mortar (artillery_4a) & Wildfire Chemist (alchemist_4b): leave lingering burn ground zone
+  const isBurnZoneTower =
+    tower.towerId === 'artillery_4a' || tower.towerId === 'alchemist_4b';
+  const spawnZoneKind = isBurnZoneTower
+    ? 'burn'
+    : isFrostFreezeShot
+      ? 'frost'
+      : undefined;
+  const spawnZoneDuration = isBurnZoneTower
+    ? (special?.burnDuration ?? 4.0)
+    : isFrostFreezeShot
+      ? 2.5
+      : undefined;
 
   const speed = Math.max(120, def.projectileSpeed);
   const dx = target.x - tower.x;
@@ -239,6 +260,7 @@ function fireTowerAtTarget(
     isCrit,
     critMultiplier,
     executeChance: special?.executeChance ?? 0,
+    bonusGoldOnKill: special?.bonusGoldOnKill ?? 0,
     splashRadius,
     canHitAir: def.canHitAir,
     poisonDps: special?.poisonDps ?? 0,
@@ -333,6 +355,7 @@ function resolveProjectileImpact(ctx: SimContext, proj: SimProjectile): void {
         isCrit: proj.isCrit,
         critMultiplier: proj.critMultiplier,
         damageMultiplier: wasShatter ? splashMult * 1.45 : splashMult,
+        bonusGoldOnKill: proj.bonusGoldOnKill ?? 0,
         isHeroBasicAttack: Boolean(proj.sourceHeroId),
       });
 
@@ -394,6 +417,7 @@ function resolveProjectileImpact(ctx: SimContext, proj: SimProjectile): void {
     isCrit: proj.isCrit,
     critMultiplier: proj.critMultiplier,
     damageMultiplier: wasShatter ? 1.45 : 1,
+    bonusGoldOnKill: proj.bonusGoldOnKill ?? 0,
     instantExecute: executeTriggered,
     isHeroBasicAttack: Boolean(proj.sourceHeroId),
   });

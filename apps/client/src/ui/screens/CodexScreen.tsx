@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Bomb,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -10,13 +11,16 @@ import {
   Crown,
   Eye,
   Flame,
+  FlaskConical,
   Heart,
   Lock,
   MapPin,
   Search,
   Shield,
   Skull,
+  Snowflake,
   Sparkles,
+  Sun,
   Swords,
   Wind,
   X,
@@ -24,6 +28,7 @@ import {
 } from 'lucide-react';
 import {
   CAMPAIGN_MAPS,
+  CAMPAIGN_REGIONS,
   ENEMIES,
   ENEMY_LIST,
   getTowerTotalInvestedCost,
@@ -54,6 +59,7 @@ import {
   getSynergyText as getSynergyTextForLang,
   getTowerText as getTowerTextForLang,
   useI18n,
+  type UiStringKey,
 } from '../../i18n';
 import { useProfileStore } from '../../state';
 import { haptics } from '../../platform';
@@ -68,7 +74,7 @@ type LibraryTab = 'towers' | 'heroes' | 'enemies' | 'synergies' | 'spells_landma
 
 const TOWER_LINES: Array<{
   baseType: TowerBaseType;
-  labelKey: 'towerLine.archer' | 'towerLine.barracks' | 'towerLine.mage' | 'towerLine.artillery';
+  labelKey: UiStringKey;
   icon: React.ReactNode;
 }> = [
   {
@@ -89,22 +95,52 @@ const TOWER_LINES: Array<{
   {
     baseType: 'artillery',
     labelKey: 'towerLine.artillery',
-    icon: <Flame className="h-3.5 w-3.5 text-orange-300" />,
+    icon: <Bomb className="h-3.5 w-3.5 text-orange-300" />,
+  },
+  {
+    baseType: 'frost',
+    labelKey: 'towerLine.frost',
+    icon: <Snowflake className="h-3.5 w-3.5 text-cyan-300" />,
+  },
+  {
+    baseType: 'tesla',
+    labelKey: 'towerLine.tesla',
+    icon: <Zap className="h-3.5 w-3.5 text-indigo-300" />,
+  },
+  {
+    baseType: 'alchemist',
+    labelKey: 'towerLine.alchemist',
+    icon: <FlaskConical className="h-3.5 w-3.5 text-lime-300" />,
+  },
+  {
+    baseType: 'sun',
+    labelKey: 'towerLine.sun',
+    icon: <Sun className="h-3.5 w-3.5 text-amber-300" />,
   },
 ];
 
 const ENEMY_COUNTER_TOWERS: Record<EnemyId, TowerId[]> = {
-  goblin: ['artillery_1', 'barracks_1', 'archer_1'],
-  wolf: ['barracks_2', 'mage_4b', 'archer_2'],
-  orc_knight: ['mage_1', 'mage_2', 'barracks_2'],
-  golem: ['mage_4a', 'archer_4a', 'barracks_4a'],
+  goblin: ['artillery_1', 'barracks_1', 'tesla_1'],
+  wolf: ['barracks_2', 'frost_1', 'archer_2'],
+  orc_knight: ['mage_1', 'sun_1', 'alchemist_1'],
+  golem: ['mage_4a', 'sun_4a', 'alchemist_4a'],
   dark_acolyte: ['archer_2', 'artillery_2', 'barracks_2'],
-  wraith: ['archer_3', 'archer_4a', 'artillery_3'],
-  harpy: ['archer_2', 'mage_2', 'artillery_4b'],
-  wyvern: ['archer_4a', 'artillery_4b', 'mage_4a'],
-  shaman: ['archer_4a', 'archer_4b', 'artillery_3'],
-  necromancer: ['artillery_4a', 'archer_4a', 'artillery_4b'],
-  boss_warlord: ['mage_4a', 'archer_4a', 'barracks_4a', 'mage_4b'],
+  wraith: ['archer_3', 'archer_4a', 'sun_3'],
+  harpy: ['archer_2', 'tesla_2', 'frost_2'],
+  wyvern: ['archer_4a', 'tesla_4a', 'sun_4a'],
+  shaman: ['archer_4a', 'alchemist_4a', 'artillery_3'],
+  necromancer: ['artillery_4a', 'tesla_4a', 'alchemist_4b'],
+  boss_warlord: ['sun_4a', 'mage_4a', 'barracks_4a', 'frost_4a'],
+  forest_troll: ['alchemist_2', 'sun_2', 'artillery_2'],
+  goblin_sapper: ['frost_1', 'artillery_1', 'tesla_1'],
+  bog_stalker: ['archer_2', 'alchemist_2', 'barracks_2'],
+  plague_toad: ['mage_2', 'sun_2', 'frost_2'],
+  frost_yeti: ['mage_3', 'sun_3', 'alchemist_3'],
+  ice_banshee: ['archer_3', 'sun_3', 'alchemist_3'],
+  magma_hound: ['archer_3', 'frost_3', 'barracks_3'],
+  ember_brute: ['sun_4a', 'alchemist_4a', 'frost_4a'],
+  obsidian_knight: ['sun_4a', 'mage_4a', 'frost_4a'],
+  void_drake: ['sun_4a', 'archer_4a', 'tesla_4a'],
 };
 
 const SYNERGY_RECIPE_ICONS: Record<
@@ -112,23 +148,23 @@ const SYNERGY_RECIPE_ICONS: Record<
   Array<{ label: string; src: string; fallbackSrc?: string }>
 > = {
   shatter: [
-    { label: 'Frost Sanctum', src: '/assets/towers/mage_4b.png' },
-    { label: 'Artillery / Marksman', src: '/assets/towers/artillery_4a.png' },
+    { label: 'Frost Spire', src: '/assets/towers/frost_4a.png' },
+    { label: 'Artillery / Rime Lancer', src: '/assets/towers/artillery_4a.png' },
   ],
   superconduct: [
-    { label: 'Venom Ranger', src: '/assets/towers/archer_4b.png' },
-    { label: 'Tesla Coil', src: '/assets/towers/artillery_4b.png' },
+    { label: 'Plague Alchemist / Venom', src: '/assets/towers/alchemist_4a.png' },
+    { label: 'Storm Conduit / Tesla', src: '/assets/towers/tesla_4a.png' },
   ],
   inferno: [
-    { label: 'Hellfire / Ignis', src: '/assets/towers/artillery_4a.png' },
-    { label: 'Arcane Spire / Roland', src: '/assets/towers/mage_4a.png' },
+    { label: 'Wildfire / Hellfire', src: '/assets/towers/alchemist_4b.png' },
+    { label: 'Sun Sanctum / Arcane', src: '/assets/towers/sun_4a.png' },
   ],
   holy_rally: [
     { label: 'Paladin Keep', src: '/assets/towers/barracks_4a.png' },
     {
-      label: 'Sir Roland / Mage',
-      src: '/assets/portraits/sir_roland.png',
-      fallbackSrc: '/assets/units/hero_sir_roland.png',
+      label: 'Sun Sanctum / Sir Roland',
+      src: '/assets/towers/sun_4b.png',
+      fallbackSrc: '/assets/portraits/sir_roland.png',
     },
   ],
 };
@@ -144,19 +180,31 @@ const LANDMARK_ASSETS: Record<MapLandmarkKind, { src: string; tintClass: string 
 function getTowerSynergies(tower: TowerDefinition): ElementalSynergyId[] {
   const result: ElementalSynergyId[] = [];
   if (
+    tower.baseType === 'frost' ||
     tower.id === 'mage_4b' ||
     tower.id === 'archer_4a' ||
     (tower.baseType === 'artillery' && tower.id !== 'artillery_4b')
   ) {
     result.push('shatter');
   }
-  if (tower.id === 'archer_4b' || tower.id === 'artillery_4b') {
+  if (
+    tower.baseType === 'tesla' ||
+    tower.baseType === 'alchemist' ||
+    tower.baseType === 'frost' ||
+    tower.id === 'archer_4b' ||
+    tower.id === 'artillery_4b'
+  ) {
     result.push('superconduct');
   }
-  if (tower.id === 'artillery_4a' || tower.id === 'mage_4a') {
+  if (
+    tower.id === 'artillery_4a' ||
+    tower.id === 'mage_4a' ||
+    tower.id === 'alchemist_4b' ||
+    tower.baseType === 'sun'
+  ) {
     result.push('inferno');
   }
-  if (tower.id === 'barracks_4a' || tower.baseType === 'mage') {
+  if (tower.id === 'barracks_4a' || tower.baseType === 'mage' || tower.baseType === 'sun') {
     result.push('holy_rally');
   }
   return result;
@@ -233,6 +281,7 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
   const [selectedHeroId, setSelectedHeroId] = useState<HeroId>('sir_roland');
   const [heroPreviewLevel, setHeroPreviewLevel] = useState<number>(1);
   const [selectedEnemyId, setSelectedEnemyId] = useState<EnemyId>('goblin');
+  const [enemyRegionFilter, setEnemyRegionFilter] = useState<'all' | RegionId>('all');
 
   const {
     t,
@@ -301,19 +350,27 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
   }, [q]);
 
   const filteredEnemies = useMemo(() => {
-    if (!q) return ENEMY_LIST;
-    return ENEMY_LIST.filter((enemy) => {
+    const byRegion =
+      enemyRegionFilter === 'all'
+        ? ENEMY_LIST
+        : ENEMY_LIST.filter((enemy) => enemy.nativeRegion === enemyRegionFilter);
+    if (!q) return byRegion;
+    return byRegion.filter((enemy) => {
       const en = getEnemyTextForLang(enemy.id, 'en');
       const vi = getEnemyTextForLang(enemy.id, 'vi');
+      const regEn = enemy.nativeRegion ? getRegionTextForLang(enemy.nativeRegion, 'en').name : '';
+      const regVi = enemy.nativeRegion ? getRegionTextForLang(enemy.nativeRegion, 'vi').name : '';
       return (
         en.name.toLowerCase().includes(q) ||
         en.description.toLowerCase().includes(q) ||
         vi.name.toLowerCase().includes(q) ||
         vi.description.toLowerCase().includes(q) ||
+        regEn.toLowerCase().includes(q) ||
+        regVi.toLowerCase().includes(q) ||
         enemy.traits.some((tr) => tr.replace('_', ' ').includes(q))
       );
     });
-  }, [q]);
+  }, [q, enemyRegionFilter]);
 
   const filteredSynergies = useMemo(() => {
     if (!q) return SYNERGY_LIST;
@@ -607,7 +664,15 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
                           ? 'B'
                           : ''}
                     </span>
-                    <span className="rounded-md bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-violet-200">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        activeTower.damageType === 'true'
+                          ? 'border border-amber-300/70 bg-gradient-to-r from-amber-500/35 to-yellow-400/25 text-amber-100'
+                          : activeTower.damageType === 'magic'
+                            ? 'bg-violet-500/20 text-violet-200'
+                            : 'bg-stone-700/80 text-stone-200'
+                      }`}
+                    >
                       {t(`damageType.${activeTower.damageType}`)}
                     </span>
                     <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">
@@ -1075,69 +1140,117 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
           </div>
         )}
 
-        {/* ================= TAB 3: ENEMIES (11) ================= */}
+        {/* ================= TAB 3: ENEMIES (21) ================= */}
         {tab === 'enemies' && (
           <div className="kb-library-split kb-library-split--wide-list">
-            <aside className="kb-panel min-w-0 min-h-0 overflow-y-auto kb-scroll rounded-2xl p-2.5">
-              {filteredEnemies.length === 0 ? (
-                <p className="py-8 text-center text-xs text-stone-400">{t('codex.noResults')}</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {filteredEnemies.map((enemy) => {
-                    const selected = activeEnemy.id === enemy.id;
-                    const met = discovered.includes(enemy.id);
-                    const eLoc = getEnemyText(enemy.id);
-                    return (
-                      <button
-                        key={enemy.id}
-                        type="button"
-                        onClick={() => {
-                          haptics.impactLight();
-                          setSelectedEnemyId(enemy.id);
-                        }}
-                        className={`flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition ${
-                          selected
-                            ? 'border-amber-300 bg-amber-900/45 shadow-md'
-                            : 'border-amber-500/15 bg-black/30 hover:border-amber-400/50'
-                        }`}
-                      >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-500/30 bg-black/50">
-                          <AssetIcon
-                            src={
-                              enemy.id === 'boss_warlord'
-                                ? '/assets/portraits/boss_warlord.png'
-                                : `/assets/units/enemy_${enemy.id}.png`
-                            }
-                            fallbackSrc={`/assets/units/enemy_${enemy.id}.png`}
-                            alt={eLoc.name}
-                            className="h-9 w-9 object-contain"
-                            fallback={<Skull className="h-5 w-5 text-red-400" />}
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-display text-xs font-bold text-amber-100">
-                            {eLoc.name}
-                          </div>
-                          <div className="flex items-center gap-2 text-[10px] font-mono text-amber-200/70">
-                            <span className="text-rose-300">{enemy.maxHp} HP</span>
-                            <span>·</span>
-                            <span>+{enemy.goldReward}g</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase ${
-                            met
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-stone-800 text-stone-400'
+            <aside className="kb-panel flex min-w-0 min-h-0 flex-col overflow-hidden rounded-2xl p-2.5">
+              {/* Compact Region Filter Pills */}
+              <div className="mb-2 flex shrink-0 flex-wrap items-center gap-1 border-b border-amber-500/20 pb-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.impactLight();
+                    setEnemyRegionFilter('all');
+                  }}
+                  className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[10px] font-extrabold transition ${
+                    enemyRegionFilter === 'all'
+                      ? 'kb-btn-gold'
+                      : 'border border-amber-500/25 bg-black/40 text-amber-200/85 hover:border-amber-400/60'
+                  }`}
+                >
+                  {t('codex.allRegions')}
+                </button>
+                {CAMPAIGN_REGIONS.map((region) => {
+                  const active = enemyRegionFilter === region.id;
+                  const regName = getRegionText(region.id).name;
+                  return (
+                    <button
+                      key={region.id}
+                      type="button"
+                      onClick={() => {
+                        haptics.impactLight();
+                        setEnemyRegionFilter(region.id);
+                      }}
+                      title={`${region.romanNumeral} · ${regName}`}
+                      className={`min-h-[28px] min-w-[30px] rounded-lg px-2 py-0.5 font-display text-[10px] font-black transition ${
+                        active
+                          ? 'kb-btn-gold'
+                          : 'border border-amber-500/25 bg-black/40 text-amber-200/85 hover:border-amber-400/60'
+                      }`}
+                    >
+                      {region.romanNumeral}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto kb-scroll pr-0.5">
+                {filteredEnemies.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-stone-400">{t('codex.noResults')}</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {filteredEnemies.map((enemy) => {
+                      const selected = activeEnemy.id === enemy.id;
+                      const met = discovered.includes(enemy.id);
+                      const eLoc = getEnemyText(enemy.id);
+                      const nativeReg = enemy.nativeRegion ? REGIONS[enemy.nativeRegion] : null;
+                      return (
+                        <button
+                          key={enemy.id}
+                          type="button"
+                          onClick={() => {
+                            haptics.impactLight();
+                            setSelectedEnemyId(enemy.id);
+                          }}
+                          className={`flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition ${
+                            selected
+                              ? 'border-amber-300 bg-amber-900/45 shadow-md'
+                              : 'border-amber-500/15 bg-black/30 hover:border-amber-400/50'
                           }`}
                         >
-                          {met ? t('codex.encountered') : t('codex.notYetMet')}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-500/30 bg-black/50">
+                            <AssetIcon
+                              src={
+                                enemy.id === 'boss_warlord'
+                                  ? '/assets/portraits/boss_warlord.png'
+                                  : `/assets/units/enemy_${enemy.id}.png`
+                              }
+                              fallbackSrc={`/assets/units/enemy_${enemy.id}.png`}
+                              alt={eLoc.name}
+                              className="h-9 w-9 object-contain"
+                              fallback={<Skull className="h-5 w-5 text-red-400" />}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-display text-xs font-bold text-amber-100">
+                              {eLoc.name}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[10px] font-mono text-amber-200/70">
+                              <span className="text-rose-300">{enemy.maxHp} HP</span>
+                              <span>·</span>
+                              <span>+{enemy.goldReward}g</span>
+                              {nativeReg && (
+                                <span className="rounded bg-amber-500/20 px-1 py-0.2 font-display text-[9px] font-black text-amber-300">
+                                  {nativeReg.romanNumeral}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase ${
+                              met
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-stone-800 text-stone-400'
+                            }`}
+                          >
+                            {met ? t('codex.encountered') : t('codex.notYetMet')}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </aside>
 
             <section className="kb-panel min-w-0 min-h-0 overflow-y-auto kb-scroll rounded-2xl p-3.5 sm:p-4">
@@ -1169,6 +1282,13 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
                       <Eye className="h-3 w-3" />
                       {activeEnemyDiscovered ? t('codex.encountered') : t('codex.notYetMet')}
                     </span>
+                    {activeEnemy.nativeRegion && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/45 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                        <MapPin className="h-3 w-3 text-amber-400" />
+                        {t('codex.nativeRegion')}: {REGIONS[activeEnemy.nativeRegion].romanNumeral}{' '}
+                        · {getRegionText(activeEnemy.nativeRegion).name}
+                      </span>
+                    )}
                     {activeEnemy.traits.map((trait) => (
                       <span
                         key={trait}
@@ -1241,9 +1361,13 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
                           ? isVi
                             ? 'Triệu Hồi Hắc Ám'
                             : 'Necrotic Summon'
-                          : isVi
-                            ? 'Tiếng Hú, Choáng Tháp & Triệu Hồi'
-                            : 'War Cry, Tower Stun & Summons'}
+                          : activeEnemy.id === 'boss_warlord'
+                            ? isVi
+                              ? 'Tiếng Hú, Choáng Tháp & Triệu Hồi'
+                              : 'War Cry, Tower Stun & Summons'
+                            : isVi
+                              ? 'Tiếng Hú Tăng Tốc'
+                              : 'War Cry Haste'}
                     </span>
                     <span className="font-mono text-[10px] text-amber-300">
                       CD {activeEnemy.ability.cooldown}s
@@ -1258,9 +1382,13 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({ onBack, isOverlay = fa
                         ? isVi
                           ? `Triệu hồi ${activeEnemy.ability.value} Yêu Tinh Cướp Phá trực tiếp trên chiến trường.`
                           : `Conjures ${activeEnemy.ability.value} fresh Goblin Raiders right onto the lane.`
-                        : isVi
-                          ? `Gầm vang tăng tốc đồng minh +${Math.round((activeEnemy.ability.value - 1) * 100)}%, làm choáng tháp phòng thủ gần đó và triệu hồi viện binh.`
-                          : `Unleashes War Cry hastening nearby allies by ${Math.round((activeEnemy.ability.value - 1) * 100)}%, stuns nearby defense towers, and summons goblin reinforcements.`}
+                        : activeEnemy.id === 'boss_warlord'
+                          ? isVi
+                            ? `Gầm vang tăng tốc đồng minh +${Math.round((activeEnemy.ability.value - 1) * 100)}%, làm choáng tháp phòng thủ gần đó và triệu hồi viện binh.`
+                            : `Unleashes War Cry hastening nearby allies by ${Math.round((activeEnemy.ability.value - 1) * 100)}%, stuns nearby defense towers, and summons goblin reinforcements.`
+                          : isVi
+                            ? `Gầm vang tăng tốc toàn bộ đồng minh trong bán kính ${activeEnemy.ability.radius}px thêm +${Math.round((activeEnemy.ability.value - 1) * 100)}%.`
+                            : `Rallies nearby enemies within ${activeEnemy.ability.radius}px, boosting their movement speed by +${Math.round((activeEnemy.ability.value - 1) * 100)}%.`}
                   </p>
                 </div>
               )}

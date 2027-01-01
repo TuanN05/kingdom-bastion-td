@@ -108,7 +108,7 @@ export const MAP_02: MapDefinition = {
       prepTime: 13,
       groups: [
         { enemyId: 'harpy', count: 7, interval: 1.1, delay: 0, pathId: 'north' },
-        { enemyId: 'wolf', count: 9, interval: 0.75, delay: 2, pathId: 'south' },
+        { enemyId: 'bog_stalker', count: 7, interval: 0.85, delay: 2, pathId: 'south' },
       ],
     },
     {
@@ -136,9 +136,9 @@ export const MAP_02: MapDefinition = {
       earlyCallBonus: 40,
       prepTime: 14,
       groups: [
-        { enemyId: 'golem', count: 2, interval: 4.5, delay: 0, pathId: 'south' },
+        { enemyId: 'plague_toad', count: 3, interval: 3.6, delay: 0, pathId: 'south' },
         { enemyId: 'shaman', count: 3, interval: 2.4, delay: 2, pathId: 'south' },
-        { enemyId: 'wolf', count: 10, interval: 0.65, delay: 4, pathId: 'north' },
+        { enemyId: 'bog_stalker', count: 8, interval: 0.8, delay: 4, pathId: 'north' },
       ],
     },
     {
@@ -177,9 +177,9 @@ export const MAP_02: MapDefinition = {
       earlyCallBonus: 60,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 3.8, delay: 0, pathId: 'north' },
-        { enemyId: 'golem', count: 2, interval: 4.5, delay: 2, pathId: 'south' },
-        { enemyId: 'wraith', count: 8, interval: 1.1, delay: 4, pathId: 'north' },
+        { enemyId: 'golem', count: 2, interval: 3.8, delay: 0, pathId: 'north' },
+        { enemyId: 'plague_toad', count: 4, interval: 3.1, delay: 2, pathId: 'south' },
+        { enemyId: 'bog_stalker', count: 9, interval: 0.85, delay: 4, pathId: 'north' },
         { enemyId: 'wyvern', count: 4, interval: 2.6, delay: 6, pathId: 'south' },
         { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'north' },
       ],

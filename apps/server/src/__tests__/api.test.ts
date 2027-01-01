@@ -1400,4 +1400,170 @@ describe('Kingdom Bastion TD Backend API', () => {
       expect(merged.profile.seenRegions).toEqual(['region_01', 'region_02']);
     });
   });
+
+  describe('8 Tower Archetypes Loadout (selectedTowers) & 21 Regional Enemies', () => {
+    async function createUser(username: string): Promise<AuthResponseDTO> {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username, password: 'Password123!' },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json<AuthResponseDTO>();
+    }
+
+    it('persists custom selectedTowers & new regional enemies, rejects invalid tower types, and merges OCC cleanly', async () => {
+      const { token, user } = await createUser('ElementalDeck');
+
+      const baseSave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'deck-pc',
+      });
+      baseSave.profile.selectedTowers = ['frost', 'tesla', 'alchemist', 'sun'];
+      baseSave.profile.discoveredEnemies = [
+        'forest_troll',
+        'goblin_sapper',
+        'bog_stalker',
+        'plague_toad',
+        'frost_yeti',
+        'ice_banshee',
+        'magma_hound',
+        'ember_brute',
+        'obsidian_knight',
+        'void_drake',
+      ];
+
+      // Valid custom 4-tower loadout & all 10 new regional enemies accepted
+      const put1 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: baseSave },
+      });
+      expect(put1.statusCode).toBe(200);
+      const v2: SavePayload = put1.json().save;
+      expect(v2.profile.selectedTowers).toEqual(['frost', 'tesla', 'alchemist', 'sun']);
+      expect(v2.profile.discoveredEnemies).toHaveLength(10);
+
+      // Invalid tower archetype rejected with 400 VALIDATION_ERROR
+      const badTowerSave = JSON.parse(JSON.stringify(v2));
+      badTowerSave.profile.selectedTowers = ['frost', 'invalid_tower', 'sun', 'tesla'];
+      const badTowerRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: badTowerSave },
+      });
+      expect(badTowerRes.statusCode).toBe(400);
+      expect(badTowerRes.json().error).toBe('VALIDATION_ERROR');
+
+      // Over 4 towers in loadout rejected with 400 VALIDATION_ERROR
+      const tooManyTowers = JSON.parse(JSON.stringify(v2));
+      tooManyTowers.profile.selectedTowers = ['archer', 'mage', 'frost', 'tesla', 'sun'];
+      const tooManyRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: tooManyTowers },
+      });
+      expect(tooManyRes.statusCode).toBe(400);
+      expect(tooManyRes.json().error).toBe('VALIDATION_ERROR');
+
+      // Advance server to version 3 with ['frost', 'tesla', 'alchemist', 'sun']
+      const put2 = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: v2 },
+      });
+      expect(put2.statusCode).toBe(200);
+      expect(put2.json().save.version).toBe(3);
+
+      // Stale legacy client (version 2, newer timestamp, omits selectedTowers) -> OCC merge preserves server loadout!
+      const staleWithoutLoadout = JSON.parse(JSON.stringify(v2));
+      staleWithoutLoadout.updatedAt = new Date(Date.now() + 60_000).toISOString();
+      delete staleWithoutLoadout.profile.selectedTowers;
+      staleWithoutLoadout.profile.discoveredEnemies = ['goblin', 'void_drake'];
+
+      const mergePreserveRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: staleWithoutLoadout },
+      });
+      expect(mergePreserveRes.statusCode).toBe(200);
+      expect(mergePreserveRes.json().conflict).toBe(true);
+      expect(mergePreserveRes.json().save.profile.selectedTowers).toEqual([
+        'frost',
+        'tesla',
+        'alchemist',
+        'sun',
+      ]);
+      expect(mergePreserveRes.json().save.profile.discoveredEnemies).toContain('goblin');
+      expect(mergePreserveRes.json().save.profile.discoveredEnemies).toContain('void_drake');
+
+      // Stale client with newer timestamp AND explicit new loadout updates selectedTowers on OCC merge
+      const staleNewLoadout = JSON.parse(JSON.stringify(v2));
+      staleNewLoadout.updatedAt = new Date(Date.now() + 120_000).toISOString();
+      staleNewLoadout.profile.selectedTowers = ['archer', 'frost', 'tesla', 'sun'];
+      staleNewLoadout.profile.discoveredEnemies = ['wolf'];
+
+      const mergeUpdateRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: staleNewLoadout },
+      });
+      expect(mergeUpdateRes.statusCode).toBe(200);
+      expect(mergeUpdateRes.json().conflict).toBe(true);
+      expect(mergeUpdateRes.json().save.profile.selectedTowers).toEqual([
+        'archer',
+        'frost',
+        'tesla',
+        'sun',
+      ]);
+    });
+
+    it('backfills default 4-tower loadout cleanly for legacy saves omitting selectedTowers', async () => {
+      const { token, user } = await createUser('LegacyNoDeck');
+
+      const legacySave = createDefaultSavePayload({
+        playerId: user.id,
+        username: user.username,
+        isGuest: false,
+        deviceId: 'old-device',
+      });
+      const legacyJson = JSON.parse(JSON.stringify(legacySave));
+      delete legacyJson.profile.selectedTowers;
+
+      const putRes = await app.inject({
+        method: 'PUT',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { save: legacyJson },
+      });
+      expect(putRes.statusCode).toBe(200);
+      expect(putRes.json().save.profile.selectedTowers).toEqual([
+        'archer',
+        'barracks',
+        'mage',
+        'artillery',
+      ]);
+
+      const getRes = await app.inject({
+        method: 'GET',
+        url: '/api/save',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(getRes.statusCode).toBe(200);
+      expect(getRes.json().save.profile.selectedTowers).toEqual([
+        'archer',
+        'barracks',
+        'mage',
+        'artillery',
+      ]);
+    });
+  });
 });

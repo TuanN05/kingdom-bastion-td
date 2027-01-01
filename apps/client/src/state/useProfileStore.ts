@@ -7,6 +7,7 @@ import {
   isHeroUnlocked,
   MAP_LIST,
   MAPS,
+  normalizeTowerLoadout,
   SAVE_SCHEMA_VERSION,
   type AchievementId,
   type AudioSettings,
@@ -22,6 +23,7 @@ import {
   type SavePayload,
   type SubmitRunRequestDTO,
   type TechNodeId,
+  type TowerBaseType,
 } from '@kingdom-bastion/shared';
 import type { BattleAchievementStats } from '../game/engine';
 import { setCurrentLanguage } from '../i18n';
@@ -111,6 +113,7 @@ function normalizeSave(raw: SavePayload): SavePayload {
     profile: {
       ...raw.profile,
       totalStarsEarned,
+      selectedTowers: normalizeTowerLoadout(raw.profile.selectedTowers),
       mapProgress,
       heroProgress,
       discoveredEnemies,
@@ -137,6 +140,7 @@ interface ProfileStoreState {
   setSaveFromRemote: (remoteSave: SavePayload) => Promise<void>;
   bindUserIdentity: (identity: { playerId: string; username: string; isGuest: boolean }) => Promise<void>;
   selectHero: (heroId: HeroId) => void;
+  setSelectedTowers: (towers: TowerBaseType[]) => void;
   setDifficulty: (difficulty: BattleDifficulty) => void;
   setGameMode: (mode: GameMode) => void;
   unlockTechNode: (nodeId: TechNodeId) => boolean;
@@ -247,6 +251,18 @@ export const useProfileStore = create<ProfileStoreState>((set, get) => ({
       profile: {
         ...save.profile,
         selectedHeroId: heroId,
+      },
+    }));
+  },
+
+  setSelectedTowers: (towers) => {
+    const normalized = normalizeTowerLoadout(towers);
+    haptics.impactMedium();
+    mutateAndPersist(set, get, (save) => ({
+      ...save,
+      profile: {
+        ...save.profile,
+        selectedTowers: normalized,
       },
     }));
   },

@@ -191,6 +191,7 @@ export interface SimProjectile {
   isCrit: boolean;
   critMultiplier: number;
   executeChance: number;
+  bonusGoldOnKill?: number;
   splashRadius: number;
   canHitAir: boolean;
   poisonDps: number;
@@ -258,6 +259,7 @@ export interface SimLandmarkState {
 export interface SimContext {
   map: MapDefinition;
   mode: GameMode;
+  selectedTowers: TowerBaseType[];
   allowedTowers: TowerBaseType[];
   modeWaves: WaveDefinition[];
   pathsById: Map<string, CompiledPath>;

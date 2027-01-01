@@ -84,8 +84,9 @@ export const MAP_01: MapDefinition = {
       earlyCallBonus: 25,
       prepTime: 12,
       groups: [
-        { enemyId: 'wolf', count: 7, interval: 0.85, delay: 0, pathId: 'main' },
-        { enemyId: 'goblin', count: 10, interval: 0.8, delay: 4, pathId: 'main' },
+        { enemyId: 'wolf', count: 5, interval: 0.85, delay: 0, pathId: 'main' },
+        { enemyId: 'goblin_sapper', count: 5, interval: 0.8, delay: 3, pathId: 'main' },
+        { enemyId: 'goblin', count: 8, interval: 0.8, delay: 5, pathId: 'main' },
       ],
     },
     {
@@ -122,9 +123,10 @@ export const MAP_01: MapDefinition = {
       earlyCallBonus: 35,
       prepTime: 14,
       groups: [
-        { enemyId: 'orc_knight', count: 6, interval: 1.6, delay: 0, pathId: 'main' },
-        { enemyId: 'shaman', count: 2, interval: 3.0, delay: 3, pathId: 'main' },
-        { enemyId: 'wolf', count: 8, interval: 0.7, delay: 8, pathId: 'main' },
+        { enemyId: 'forest_troll', count: 2, interval: 3.2, delay: 0, pathId: 'main' },
+        { enemyId: 'orc_knight', count: 4, interval: 1.6, delay: 2, pathId: 'main' },
+        { enemyId: 'shaman', count: 2, interval: 3.0, delay: 4, pathId: 'main' },
+        { enemyId: 'goblin_sapper', count: 6, interval: 0.7, delay: 8, pathId: 'main' },
       ],
     },
     {
@@ -153,10 +155,11 @@ export const MAP_01: MapDefinition = {
       earlyCallBonus: 50,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 4.0, delay: 0, pathId: 'main' },
-        { enemyId: 'orc_knight', count: 8, interval: 1.2, delay: 2, pathId: 'main' },
+        { enemyId: 'golem', count: 2, interval: 4.2, delay: 0, pathId: 'main' },
+        { enemyId: 'forest_troll', count: 3, interval: 2.8, delay: 2, pathId: 'main' },
+        { enemyId: 'orc_knight', count: 6, interval: 1.2, delay: 3, pathId: 'main' },
         { enemyId: 'shaman', count: 3, interval: 2.5, delay: 5, pathId: 'main' },
-        { enemyId: 'harpy', count: 10, interval: 0.9, delay: 7, pathId: 'main' },
+        { enemyId: 'harpy', count: 9, interval: 0.9, delay: 7, pathId: 'main' },
       ],
     },
   ],

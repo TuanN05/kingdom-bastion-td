@@ -72,7 +72,31 @@ function playUnitAnim(
 
 function getEnemyBaseScale(enemyId: EnemyId, isBoss: boolean, isSheet: boolean): number {
   if (!isSheet) {
-    return isBoss ? 0.68 : 0.56;
+    // 128x128 hand-painted regional enemies & single-frame fallbacks
+    switch (enemyId) {
+      case 'boss_warlord':
+        return 0.68;
+      case 'ember_brute':
+        return 0.72;
+      case 'void_drake':
+        return 0.7;
+      case 'frost_yeti':
+        return 0.68;
+      case 'forest_troll':
+        return 0.64;
+      case 'obsidian_knight':
+      case 'plague_toad':
+        return 0.6;
+      case 'ice_banshee':
+        return 0.56;
+      case 'bog_stalker':
+      case 'magma_hound':
+        return 0.54;
+      case 'goblin_sapper':
+        return 0.48;
+      default:
+        return isBoss ? 0.68 : 0.56;
+    }
   }
   switch (enemyId) {
     case 'boss_warlord':
@@ -117,19 +141,39 @@ function getTowerElementTint(towerId: string, baseType: RenderTower['baseType'])
     case 'mage_4a':
       return 0xa855f7;
     case 'mage_4b':
+    case 'frost_4a':
+    case 'frost_4b':
       return 0x38bdf8;
     case 'artillery_4a':
+    case 'alchemist_4b':
       return 0xf97316;
     case 'artillery_4b':
+    case 'tesla_4a':
+    case 'tesla_4b':
       return 0x38bdf8;
+    case 'alchemist_4a':
+      return 0x22c55e;
+    case 'sun_4a':
+    case 'sun_4b':
+      return 0xfde047;
     default:
-      return baseType === 'mage'
-        ? 0xc084fc
-        : baseType === 'artillery'
-          ? 0xf97316
-          : baseType === 'barracks'
-            ? 0x60a5fa
-            : 0x4ade80;
+      switch (baseType) {
+        case 'mage':
+          return 0xc084fc;
+        case 'frost':
+        case 'tesla':
+          return 0x38bdf8;
+        case 'alchemist':
+          return 0x22c55e;
+        case 'sun':
+          return 0xfde047;
+        case 'artillery':
+          return 0xf97316;
+        case 'barracks':
+          return 0x60a5fa;
+        default:
+          return 0x4ade80;
+      }
   }
 }
 
@@ -380,8 +424,20 @@ export class TowerViewManager {
       };
     }
 
-    if (vis.currentTowerId === 'artillery_4b') {
-      return { x: vis.x, y: vis.y - 45 };
+    if (vis.currentTowerId === 'artillery_4b' || vis.baseType === 'tesla') {
+      return { x: vis.x, y: vis.y - 46 };
+    }
+
+    if (vis.baseType === 'sun') {
+      return { x: vis.x, y: vis.y - 48 };
+    }
+
+    if (vis.baseType === 'frost') {
+      return { x: vis.x, y: vis.y - 44 };
+    }
+
+    if (vis.baseType === 'alchemist') {
+      return { x: vis.x, y: vis.y - 34 };
     }
 
     if (vis.baseType === 'mage') {
@@ -858,15 +914,84 @@ export class TowerViewManager {
       return;
     }
 
-    // 6. Tesla Coil (artillery_4b): pulsing electric plasma orb + copper coil glow
-    if (tower.towerId === 'artillery_4b') {
+    // 6. Tesla Coil (artillery_4b) & Storm Conduit (tesla_1..4b): pulsing electric plasma orb
+    if (tower.towerId === 'artillery_4b' || tower.baseType === 'tesla') {
+      vis.crystalHalo = this.scene.add
+        .image(tower.x, tower.y - 46, 'vfx.soft_glow')
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(tower.towerId === 'tesla_4b' ? 0x7dd3fc : 0x38bdf8)
+        .setScale(tower.tier >= 4 ? 0.72 : 0.48 + tower.tier * 0.06)
+        .setAlpha(0.6)
+        .setDepth(depth + 1.5);
+      return;
+    }
+
+    // 7. Frost Spire (frost_1..4b): icy sapphire crystal shimmer + orbiting frost motes
+    if (tower.baseType === 'frost') {
+      const tint = tower.towerId === 'frost_4b' ? 0x7dd3fc : 0x38bdf8;
       vis.crystalHalo = this.scene.add
         .image(tower.x, tower.y - 44, 'vfx.soft_glow')
         .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(tint)
+        .setScale(0.5 + tower.tier * 0.06)
+        .setAlpha(0.5)
+        .setDepth(depth + 1.3);
+      vis.moteA = this.scene.add
+        .image(tower.x, tower.y - 44, 'vfx.spark')
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(0xbae6fd)
+        .setScale(0.24)
+        .setDepth(depth + 1.6);
+      vis.moteB = this.scene.add
+        .image(tower.x, tower.y - 44, 'vfx.spark')
+        .setBlendMode(Phaser.BlendModes.ADD)
         .setTint(0x38bdf8)
-        .setScale(0.68)
-        .setAlpha(0.65)
-        .setDepth(depth + 1.5);
+        .setScale(0.22)
+        .setDepth(depth + 1.6);
+      return;
+    }
+
+    // 8. Plague Alchemist (alchemist_1..4b): glowing bubbling cauldron aura
+    if (tower.baseType === 'alchemist') {
+      const isWildfire = tower.towerId === 'alchemist_4b';
+      vis.crystalHalo = this.scene.add
+        .image(tower.x, tower.y - 30, 'vfx.soft_glow')
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(isWildfire ? 0xf97316 : 0x22c55e)
+        .setScale(0.52 + tower.tier * 0.05)
+        .setAlpha(0.48)
+        .setDepth(depth + 1.4);
+      return;
+    }
+
+    // 9. Sun Sanctum (sun_1..4b): radiant golden solar halo + tilted rotating solar rune ring on T3-T4
+    if (tower.baseType === 'sun') {
+      vis.crystalHalo = this.scene.add
+        .image(tower.x, tower.y - 48, 'vfx.soft_glow')
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(0xfde047)
+        .setScale(0.58 + tower.tier * 0.07)
+        .setAlpha(0.6)
+        .setDepth(depth + 1.3);
+      if (tower.tier >= 3) {
+        const sealKey = this.scene.textures.exists('topper.rune_seal')
+          ? 'topper.rune_seal'
+          : 'vfx.ring';
+        const sTex = this.scene.textures.get(sealKey);
+        const srcW = sTex?.getSourceImage()?.width ?? 192;
+        const apexImg = this.scene.add
+          .image(0, 0, sealKey)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(0xfbbf24)
+          .setScale(58 / Math.max(64, srcW))
+          .setAlpha(0.68);
+        const apexContainer = this.scene.add
+          .container(tower.x, tower.y - 48, [apexImg])
+          .setScale(1, 0.44)
+          .setDepth(depth + 1.5);
+        vis.apexSealContainer = apexContainer;
+        vis.apexSealSprite = apexImg;
+      }
     }
   }
 
@@ -1085,23 +1210,24 @@ export class TowerViewManager {
       return;
     }
 
-    // 5. Tesla Coil (artillery_4b): Multi-strand crackling cyan electric arcs
-    if (tower.towerId === 'artillery_4b' && vis.crystalHalo) {
-      const orbY = tower.y - 44 + popOffset;
+    // 5. Tesla Coil (artillery_4b) & Storm Conduit (tesla_1..4b): crackling cyan electric arcs
+    if ((tower.towerId === 'artillery_4b' || tower.baseType === 'tesla') && vis.crystalHalo) {
+      const orbY = tower.y - 46 + popOffset;
       const coilPulse = 0.5 + 0.5 * Math.sin(t * 8.2);
+      const baseGlow = tower.tier >= 4 ? 0.64 : 0.46 + tower.tier * 0.05;
       vis.crystalHalo
         .setPosition(tower.x, orbY)
-        .setScale(0.62 + coilPulse * 0.16 + flare * 0.65)
-        .setAlpha(0.58 + coilPulse * 0.24 + flare * 0.22)
+        .setScale(baseGlow + coilPulse * 0.14 + flare * 0.65)
+        .setAlpha(0.55 + coilPulse * 0.24 + flare * 0.24)
         .setDepth(depth + 1.5);
 
       vis.ambientVfxTimer -= dt;
       if (vis.ambientVfxTimer <= 0) {
-        vis.ambientVfxTimer = 0.45 + Math.random() * 0.55;
-        // 2 crackling electric micro-strands dancing around the Tesla plasma sphere
-        for (let s = 0; s < 2; s++) {
+        const strands = tower.tier >= 3 || tower.towerId === 'artillery_4b' ? 2 : 1;
+        vis.ambientVfxTimer = (tower.tier >= 3 ? 0.45 : 0.72) + Math.random() * 0.55;
+        for (let s = 0; s < strands; s++) {
           const a = Math.random() * Math.PI * 2;
-          const r = 18 + Math.random() * 16;
+          const r = 16 + Math.random() * 16;
           this.vfx.spawnChainLightning(
             [
               { x: tower.x, y: orbY },
@@ -1112,6 +1238,121 @@ export class TowerViewManager {
             0.14,
           );
         }
+      }
+      return;
+    }
+
+    // 6. Frost Spire (frost_1..4b): icy shimmer + orbiting frost motes
+    if (tower.baseType === 'frost' && vis.crystalHalo) {
+      const apexY = tower.y - 44 + popOffset;
+      const frostPulse = 0.5 + 0.5 * Math.sin(t * 4.0);
+      vis.crystalHalo
+        .setPosition(tower.x, apexY)
+        .setScale(0.48 + tower.tier * 0.05 + frostPulse * 0.12 + flare * 0.45)
+        .setAlpha(0.42 + frostPulse * 0.2 + flare * 0.35)
+        .setDepth(depth + 1.3);
+
+      if (vis.moteA && vis.moteB) {
+        const orbitR = 16 + flare * 5;
+        vis.moteA
+          .setPosition(
+            tower.x + Math.cos(t * 2.4) * orbitR,
+            apexY + Math.sin(t * 2.4) * (orbitR * 0.45),
+          )
+          .setDepth(depth + 1.6);
+        vis.moteB
+          .setPosition(
+            tower.x + Math.cos(t * 2.4 + Math.PI) * orbitR,
+            apexY + Math.sin(t * 2.4 + Math.PI) * (orbitR * 0.45),
+          )
+          .setDepth(depth + 1.6);
+      }
+
+      vis.ambientVfxTimer -= dt;
+      if (vis.ambientVfxTimer <= 0) {
+        vis.ambientVfxTimer = 0.65 + Math.random() * 0.55;
+        this.vfx.spawnBurst(tower.x + (Math.random() - 0.5) * 28, apexY + 4, {
+          count: 1,
+          color: 0xe0f2fe,
+          texture: 'vfx.spark',
+          speedMin: 8,
+          speedMax: 22,
+          scaleStart: 0.24,
+          scaleEnd: 0.04,
+          duration: 0.65,
+          gravity: 24,
+          additive: true,
+        });
+      }
+      return;
+    }
+
+    // 7. Plague Alchemist (alchemist_1..4b): bubbling cauldron glow + rising toxic/wildfire bubbles
+    if (tower.baseType === 'alchemist' && vis.crystalHalo) {
+      const isWildfire = tower.towerId === 'alchemist_4b';
+      const vatY = tower.y - 30 + popOffset;
+      const bubblePulse = 0.5 + 0.5 * Math.sin(t * 6.0);
+      vis.crystalHalo
+        .setPosition(tower.x, vatY)
+        .setScale(0.46 + tower.tier * 0.05 + bubblePulse * 0.14 + flare * 0.45)
+        .setAlpha(0.4 + bubblePulse * 0.24 + flare * 0.32)
+        .setDepth(depth + 1.4);
+
+      vis.ambientVfxTimer -= dt;
+      if (vis.ambientVfxTimer <= 0) {
+        vis.ambientVfxTimer = 0.42 + Math.random() * 0.4;
+        this.vfx.spawnBurst(tower.x + (Math.random() - 0.5) * 24, vatY, {
+          count: 1,
+          color: isWildfire ? (Math.random() < 0.5 ? 0xf97316 : 0x4ade80) : 0x86efac,
+          texture: isWildfire ? 'vfx.spark' : 'vfx.circle',
+          speedMin: 12,
+          speedMax: 30,
+          scaleStart: isWildfire ? 0.28 : 0.18,
+          scaleEnd: 0.03,
+          duration: 0.6,
+          gravity: -45,
+          additive: true,
+          angleCenter: -Math.PI / 2,
+          angleSpread: 0.8,
+        });
+      }
+      return;
+    }
+
+    // 8. Sun Sanctum (sun_1..4b): radiant golden solar halo + rotating solar rune ring + rising light motes
+    if (tower.baseType === 'sun' && vis.crystalHalo) {
+      const sunY = tower.y - 48 + popOffset;
+      const sunPulse = 0.5 + 0.5 * Math.sin(t * 3.8);
+      vis.crystalHalo
+        .setPosition(tower.x, sunY)
+        .setTint(flare > 0.3 ? 0xfef9c3 : 0xfde047)
+        .setScale(0.56 + tower.tier * 0.06 + sunPulse * 0.16 + flare * 0.6)
+        .setAlpha(0.48 + sunPulse * 0.24 + flare * 0.3)
+        .setDepth(depth + 1.3);
+
+      if (vis.apexSealContainer && vis.apexSealSprite) {
+        vis.apexSealContainer.setPosition(tower.x, sunY).setDepth(depth + 1.5);
+        vis.apexSealSprite.rotation += dt * (1.1 + flare * 3.0);
+        vis.apexSealSprite.setAlpha(0.5 + sunPulse * 0.22 + flare * 0.28);
+      }
+
+      vis.ambientVfxTimer -= dt;
+      if (vis.ambientVfxTimer <= 0) {
+        vis.ambientVfxTimer = 0.55 + Math.random() * 0.5;
+        this.vfx.spawnBurst(tower.x + (Math.random() - 0.5) * 26, sunY + 6, {
+          count: 1,
+          color: 0xfef08a,
+          texture: 'vfx.spark',
+          speedMin: 12,
+          speedMax: 28,
+          scaleStart: 0.28,
+          scaleEnd: 0.04,
+          duration: 0.65,
+          gravity: -42,
+          additive: true,
+          angleCenter: -Math.PI / 2,
+          angleSpread: 0.6,
+        });
       }
     }
   }
@@ -1258,17 +1499,42 @@ export class EnemyViewManager {
       const moving = speedMag > 3 && !enemy.stunned;
       const engaged = Boolean(enemy.engagedById) && !enemy.stunned;
 
-      // Subtle dust puffs for fast wolves and heavy footsteps for golem/boss
-      if (
-        moving &&
-        !enemy.isFlying &&
-        (enemy.enemyId === 'wolf' || enemy.enemyId === 'golem' || enemy.enemyId === 'boss_warlord')
-      ) {
-        vis.dustTimer -= dt;
-        if (vis.dustTimer <= 0) {
-          const heavy = enemy.enemyId === 'golem' || enemy.enemyId === 'boss_warlord';
-          vis.dustTimer = heavy ? 0.55 : 0.28;
-          this.vfx.spawnFootstepDust(enemy.x, enemy.y, heavy);
+      // Subtle dust/ember puffs for fast sprinters and heavy titans
+      if (moving && !enemy.isFlying) {
+        const isHeavyTitan =
+          enemy.enemyId === 'golem' ||
+          enemy.enemyId === 'boss_warlord' ||
+          enemy.enemyId === 'ember_brute' ||
+          enemy.enemyId === 'frost_yeti' ||
+          enemy.enemyId === 'forest_troll' ||
+          enemy.enemyId === 'obsidian_knight';
+        const isFastSprinter =
+          enemy.enemyId === 'wolf' ||
+          enemy.enemyId === 'goblin_sapper' ||
+          enemy.enemyId === 'bog_stalker' ||
+          enemy.enemyId === 'magma_hound';
+
+        if (isHeavyTitan || isFastSprinter) {
+          vis.dustTimer -= dt;
+          if (vis.dustTimer <= 0) {
+            vis.dustTimer = isHeavyTitan ? 0.52 : 0.26;
+            if (enemy.enemyId === 'magma_hound' || enemy.enemyId === 'ember_brute') {
+              this.vfx.spawnBurst(enemy.x, enemy.y + 12, {
+                count: isHeavyTitan ? 3 : 2,
+                color: 0xf97316,
+                texture: 'vfx.spark',
+                speedMin: 12,
+                speedMax: 36,
+                scaleStart: isHeavyTitan ? 0.34 : 0.24,
+                scaleEnd: 0.04,
+                duration: 0.32,
+                gravity: -22,
+                additive: true,
+              });
+            } else {
+              this.vfx.spawnFootstepDust(enemy.x, enemy.y, isHeavyTitan);
+            }
+          }
         }
       }
 
@@ -1397,11 +1663,17 @@ export class EnemyViewManager {
     const barH = enemy.isBoss ? 7 : 4.5;
     const offsetY = enemy.isBoss
       ? 56
-      : enemy.enemyId === 'wyvern'
-        ? 42
-        : enemy.enemyId === 'golem'
-          ? 38
-          : 31;
+      : enemy.enemyId === 'ember_brute' || enemy.enemyId === 'void_drake'
+        ? 48
+        : enemy.enemyId === 'frost_yeti' || enemy.enemyId === 'forest_troll'
+          ? 44
+          : enemy.enemyId === 'wyvern' ||
+              enemy.enemyId === 'obsidian_knight' ||
+              enemy.enemyId === 'plague_toad'
+            ? 41
+            : enemy.enemyId === 'golem' || enemy.enemyId === 'ice_banshee'
+              ? 38
+              : 31;
     const bx = enemy.x - barW / 2;
     const by = spriteY - offsetY;
 
@@ -2855,6 +3127,7 @@ interface ProjectileVisual {
   startY: number;
   totalDist: number;
   kind: RenderProjectile['kind'];
+  isWildfire?: boolean;
   trail: Vec2[];
 }
 
@@ -2866,6 +3139,7 @@ export class ProjectileViewManager {
   private readonly active = new Map<string, ProjectileVisual>();
   private readonly freePool: Phaser.GameObjects.Image[] = [];
   private readonly seenLightningIds = new Set<string>();
+  private readonly wildfireProjectileIds = new Set<string>();
   private readonly trailGraphics: Phaser.GameObjects.Graphics;
   private readonly glowTrailGraphics: Phaser.GameObjects.Graphics;
 
@@ -2886,6 +3160,14 @@ export class ProjectileViewManager {
         .setVisible(false);
       this.freePool.push(sprite);
     }
+  }
+
+  /**
+   * Tags an `acid_flask` projectile fired by `alchemist_4b` (Wildfire Chemist)
+   * so its flight trail and impact detonation emit fiery amber-green wildfire VFX.
+   */
+  public markWildfireProjectile(projectileId: string): void {
+    this.wildfireProjectileIds.add(projectileId);
   }
 
   public sync(projectiles: ReadonlyArray<RenderProjectile>): void {
@@ -2927,6 +3209,7 @@ export class ProjectileViewManager {
           startY: proj.y,
           totalDist,
           kind: proj.kind,
+          isWildfire: this.wildfireProjectileIds.has(proj.instanceId),
           trail: [],
         };
         this.active.set(proj.instanceId, vis);
@@ -2936,24 +3219,43 @@ export class ProjectileViewManager {
       let scale = 0.5;
       let rotation = proj.angle;
 
-      if (proj.kind === 'cannonball') {
+      if (proj.kind === 'cannonball' || proj.kind === 'acid_flask') {
         const remainingDist = Math.hypot(proj.targetX - proj.x, proj.targetY - proj.y);
         const progress = Math.max(0, Math.min(1, 1 - remainingDist / vis.totalDist));
-        const arcLift = Math.sin(progress * Math.PI) * Math.min(68, vis.totalDist * 0.28);
+        const arcLift = Math.sin(progress * Math.PI) * Math.min(64, vis.totalDist * 0.26);
         drawY -= arcLift;
-        scale = 0.44 + Math.sin(progress * Math.PI) * 0.24;
-        rotation = progress * Math.PI * 3;
-        if (Math.random() < 0.35) {
+        scale =
+          (proj.kind === 'acid_flask' ? 0.65 : 0.44) + Math.sin(progress * Math.PI) * 0.22;
+        rotation = progress * Math.PI * (proj.kind === 'acid_flask' ? 3.5 : 3);
+        if (Math.random() < 0.42) {
+          const isAcid = proj.kind === 'acid_flask';
+          const wildfireSpark = isAcid && vis.isWildfire && Math.random() < 0.55;
           this.vfx.spawnBurst(proj.x, drawY, {
             count: 1,
-            color: 0xf97316,
-            texture: 'vfx.spark',
+            color: wildfireSpark ? 0xf97316 : isAcid ? 0x4ade80 : 0xf97316,
+            texture: wildfireSpark ? 'vfx.spark' : isAcid ? 'vfx.circle' : 'vfx.spark',
             speedMin: 8,
             speedMax: 24,
-            scaleStart: 0.26,
+            scaleStart: wildfireSpark ? 0.26 : isAcid ? 0.16 : 0.26,
+            scaleEnd: 0.04,
+            duration: 0.22,
+            gravity: wildfireSpark ? -14 : isAcid ? 30 : -15,
+            additive: true,
+          });
+        }
+      } else if (proj.kind === 'sun_beam') {
+        scale = 0.82;
+        if (Math.random() < 0.6) {
+          this.vfx.spawnBurst(proj.x, drawY, {
+            count: 1,
+            color: 0xfef08a,
+            texture: 'vfx.spark',
+            speedMin: 8,
+            speedMax: 28,
+            scaleStart: 0.3,
             scaleEnd: 0.04,
             duration: 0.2,
-            gravity: -15,
+            gravity: 0,
             additive: true,
           });
         }
@@ -3066,7 +3368,17 @@ export class ProjectileViewManager {
             additive: true,
           });
         } else if (vis.kind === 'frost_bolt') {
-          this.vfx.spawnGroundDecal(vis.sprite.x, vis.sprite.y, 'frost', 44);
+          this.vfx.spawnFrostImpact(vis.sprite.x, vis.sprite.y, 48);
+        } else if (vis.kind === 'acid_flask') {
+          this.vfx.spawnAcidSplash(
+            vis.sprite.x,
+            vis.sprite.y,
+            vis.isWildfire ? 68 : 58,
+            Boolean(vis.isWildfire),
+          );
+          this.wildfireProjectileIds.delete(id);
+        } else if (vis.kind === 'sun_beam') {
+          this.vfx.spawnSunImpact(vis.sprite.x, vis.sprite.y, 48);
         }
         vis.sprite.setVisible(false);
         vis.trail.length = 0;
@@ -3078,6 +3390,11 @@ export class ProjectileViewManager {
     if (this.seenLightningIds.size > 128) {
       for (const id of this.seenLightningIds) {
         if (!seen.has(id)) this.seenLightningIds.delete(id);
+      }
+    }
+    if (this.wildfireProjectileIds.size > 128) {
+      for (const id of this.wildfireProjectileIds) {
+        if (!seen.has(id)) this.wildfireProjectileIds.delete(id);
       }
     }
   }
@@ -3094,6 +3411,7 @@ export class ProjectileViewManager {
     this.active.clear();
     this.freePool.length = 0;
     this.seenLightningIds.clear();
+    this.wildfireProjectileIds.clear();
   }
 
   private drawRibbonTrail(vis: ProjectileVisual): void {
@@ -3148,6 +3466,18 @@ export class ProjectileViewManager {
         maxA = 0.84;
         additive = true;
         break;
+      case 'acid_flask':
+        color = vis.isWildfire ? 0xf97316 : 0x4ade80;
+        maxW = vis.isWildfire ? 5.2 : 4.4;
+        maxA = vis.isWildfire ? 0.82 : 0.72;
+        additive = true;
+        break;
+      case 'sun_beam':
+        color = 0xfbbf24;
+        maxW = 6.8;
+        maxA = 0.92;
+        additive = true;
+        break;
       default:
         break;
     }
@@ -3160,8 +3490,10 @@ export class ProjectileViewManager {
       const frac = (i + 1) / pts.length;
       g.lineStyle(Math.max(1, maxW * frac), color, maxA * frac);
       g.lineBetween(a.x, a.y, b.x, b.y);
-      if (vis.kind === 'meteor' || vis.kind === 'fireball') {
-        g.lineStyle(Math.max(1, (vis.kind === 'meteor' ? 4.5 : 2.8) * frac), 0xfef08a, 0.9 * frac);
+      if (vis.kind === 'meteor' || vis.kind === 'fireball' || vis.kind === 'sun_beam') {
+        const coreW = vis.kind === 'meteor' ? 4.5 : vis.kind === 'sun_beam' ? 3.2 : 2.8;
+        const coreCol = vis.kind === 'sun_beam' ? 0xffffff : 0xfef08a;
+        g.lineStyle(Math.max(1, coreW * frac), coreCol, 0.94 * frac);
         g.lineBetween(a.x, a.y, b.x, b.y);
       }
     }

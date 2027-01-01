@@ -159,7 +159,7 @@ export const TowerInspectorPanel: React.FC<TowerInspectorPanelProps> = ({
                   def.damageType === 'magic'
                     ? 'bg-violet-500/25 text-violet-200'
                     : def.damageType === 'true'
-                      ? 'bg-amber-500/25 text-amber-200'
+                      ? 'border border-amber-300/70 bg-gradient-to-r from-amber-500/35 to-yellow-400/25 text-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.35)]'
                       : 'bg-stone-700/80 text-stone-200'
                 }`}
               >

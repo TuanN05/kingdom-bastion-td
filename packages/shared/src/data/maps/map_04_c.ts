@@ -119,7 +119,7 @@ export const MAP_04_C: MapDefinition = {
       prepTime: 14,
       groups: [
         { enemyId: 'necromancer', count: 4, interval: 2.8, delay: 0, pathId: 'south_foundry' },
-        { enemyId: 'wolf', count: 15, interval: 0.52, delay: 1.5, pathId: 'north_foundry' },
+        { enemyId: 'magma_hound', count: 11, interval: 0.62, delay: 1.5, pathId: 'north_foundry' },
         { enemyId: 'dark_acolyte', count: 11, interval: 0.9, delay: 4, pathId: 'south_foundry' },
       ],
     },
@@ -158,9 +158,9 @@ export const MAP_04_C: MapDefinition = {
       earlyCallBonus: 56,
       prepTime: 15,
       groups: [
-        { enemyId: 'golem', count: 4, interval: 3.0, delay: 0, pathId: 'north_foundry' },
+        { enemyId: 'ember_brute', count: 3, interval: 3.4, delay: 0, pathId: 'north_foundry' },
         { enemyId: 'golem', count: 4, interval: 3.0, delay: 1, pathId: 'south_foundry' },
-        { enemyId: 'shaman', count: 5, interval: 1.8, delay: 2.5, pathId: 'north_foundry' },
+        { enemyId: 'magma_hound', count: 10, interval: 0.65, delay: 2.5, pathId: 'north_foundry' },
       ],
     },
     {
@@ -211,11 +211,11 @@ export const MAP_04_C: MapDefinition = {
       earlyCallBonus: 82,
       prepTime: 17,
       groups: [
-        { enemyId: 'golem', count: 6, interval: 2.5, delay: 0, pathId: 'north_foundry' },
-        { enemyId: 'golem', count: 6, interval: 2.5, delay: 1, pathId: 'south_foundry' },
+        { enemyId: 'ember_brute', count: 5, interval: 2.8, delay: 0, pathId: 'north_foundry' },
+        { enemyId: 'golem', count: 5, interval: 2.5, delay: 1, pathId: 'south_foundry' },
         { enemyId: 'wyvern', count: 7, interval: 1.7, delay: 2, pathId: 'north_foundry' },
         { enemyId: 'necromancer', count: 5, interval: 2.3, delay: 3, pathId: 'south_foundry' },
-        { enemyId: 'shaman', count: 6, interval: 1.6, delay: 4, pathId: 'north_foundry' },
+        { enemyId: 'magma_hound', count: 12, interval: 0.6, delay: 4, pathId: 'north_foundry' },
       ],
     },
   ],

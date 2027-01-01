@@ -83,8 +83,8 @@ export const MAP_02_A: MapDefinition = {
       earlyCallBonus: 30,
       prepTime: 13,
       groups: [
-        { enemyId: 'harpy', count: 9, interval: 0.95, delay: 0, pathId: 'causeway' },
-        { enemyId: 'wolf', count: 10, interval: 0.65, delay: 3, pathId: 'causeway' },
+        { enemyId: 'harpy', count: 8, interval: 0.95, delay: 0, pathId: 'causeway' },
+        { enemyId: 'bog_stalker', count: 7, interval: 0.85, delay: 3, pathId: 'causeway' },
       ],
     },
     {
@@ -111,9 +111,9 @@ export const MAP_02_A: MapDefinition = {
       earlyCallBonus: 40,
       prepTime: 14,
       groups: [
-        { enemyId: 'golem', count: 2, interval: 4.2, delay: 0, pathId: 'causeway' },
+        { enemyId: 'plague_toad', count: 3, interval: 3.4, delay: 0, pathId: 'causeway' },
         { enemyId: 'necromancer', count: 2, interval: 3.6, delay: 3, pathId: 'causeway' },
-        { enemyId: 'harpy', count: 8, interval: 0.9, delay: 6, pathId: 'causeway' },
+        { enemyId: 'bog_stalker', count: 7, interval: 0.9, delay: 6, pathId: 'causeway' },
       ],
     },
     {
@@ -152,9 +152,9 @@ export const MAP_02_A: MapDefinition = {
       earlyCallBonus: 58,
       prepTime: 16,
       groups: [
-        { enemyId: 'golem', count: 3, interval: 3.5, delay: 0, pathId: 'causeway' },
-        { enemyId: 'necromancer', count: 4, interval: 2.8, delay: 2, pathId: 'causeway' },
-        { enemyId: 'wraith', count: 9, interval: 1.0, delay: 4, pathId: 'causeway' },
+        { enemyId: 'plague_toad', count: 4, interval: 3.0, delay: 0, pathId: 'causeway' },
+        { enemyId: 'necromancer', count: 3, interval: 2.8, delay: 2, pathId: 'causeway' },
+        { enemyId: 'bog_stalker', count: 10, interval: 0.8, delay: 4, pathId: 'causeway' },
         { enemyId: 'shaman', count: 4, interval: 2.0, delay: 3, pathId: 'causeway' },
       ],
     },

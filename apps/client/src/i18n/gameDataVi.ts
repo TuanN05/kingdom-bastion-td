@@ -68,6 +68,16 @@ export const ENEMY_COUNTER_TIPS_EN: Record<EnemyId, string> = {
   shaman: 'Counter: Focus down fast with Marksman or Venom Ranger.',
   necromancer: 'Counter: Hellfire Mortar splash & Tesla chain lightning.',
   boss_warlord: 'Counter: Combine Shatter, Superconduct, Hero Ultimate & Meteor!',
+  forest_troll: 'Counter: Focus with Sun Sanctum, Marksman, or Plague Alchemist poison.',
+  goblin_sapper: 'Counter: Barracks stall, Frost slow, or Artillery/Alchemist splash.',
+  bog_stalker: 'Counter: Archer Towers, Plague Alchemist, or Barracks physical hits.',
+  plague_toad: 'Counter: Mage Towers, Frost Spire, or Sun Sanctum true damage.',
+  frost_yeti: 'Counter: Arcane Spire, Sun Sanctum, or Paladin Keep stall.',
+  ice_banshee: 'Counter: Archer Towers, Marksman, or Sun Sanctum (Anti-Air, unblockable!).',
+  magma_hound: 'Counter: Barracks stall, Frost slow, and Archer physical fire.',
+  ember_brute: 'Counter: Sun Sanctum True Damage, Plague Alchemist poison, or Superconduct shred!',
+  obsidian_knight: 'Counter: Sun Sanctum True Damage, Arcane Spire pierce, & Superconduct.',
+  void_drake: 'Counter: Sun Sanctum, Marksman, Storm Conduit, or Superconduct (Anti-Air!).',
 };
 
 export const SYNERGY_PLACEMENT_TIPS_EN: Record<ElementalSynergyId, string> = {
@@ -275,6 +285,94 @@ export const TOWERS_VI: Record<TowerId, { name: string; description: string }> =
     name: 'Tháp Sét Tesla',
     description: 'Sét phép thuật phóng chuyền tối đa 4 mục tiêu — đánh trúng cả kẻ địch bay!',
   },
+
+  // Frost Spire line
+  frost_1: {
+    name: 'Tượng Đài Băng Giá',
+    description: 'Dẫn truyền cổ ngữ lạnh giá làm chậm cả địch bộ lẫn địch bay ngay từ Bậc 1.',
+  },
+  frost_2: {
+    name: 'Tháp Băng Tinh',
+    description: 'Mũi nhọn pha lê khoét sâu giá lạnh và mở đường kích hoạt cộng hưởng Phá Băng.',
+  },
+  frost_3: {
+    name: 'Đỉnh Tháp Bão Tuyết',
+    description: 'Phóng băng tiễn nổ lan làm chậm toàn bộ đội hình kẻ địch.',
+  },
+  frost_4a: {
+    name: 'Băng Đế Tối Thượng',
+    description: 'Cột băng khổng lồ nổ lạnh diện rộng, đóng băng định kỳ và tê liệt đại quân địch.',
+  },
+  frost_4b: {
+    name: 'Thương Băng Xuyên Phá',
+    description: 'Thương băng xuyên kháng phép chí mạng cao và kích nổ Phá Băng cực mạnh.',
+  },
+
+  // Storm Conduit (Tesla) line
+  tesla_1: {
+    name: 'Trụ Tia Chớp',
+    description: 'Phóng hồ quang sét chuyền tối đa 2 mục tiêu đường bộ hoặc bay.',
+  },
+  tesla_2: {
+    name: 'Tháp Bão Điện',
+    description: 'Cuộn đồng khuếch đại phóng sét nhảy qua 3 kẻ địch mỗi lần kích nổ.',
+  },
+  tesla_3: {
+    name: 'Tháp Dẫn Sét Cuồng Phong',
+    description: 'Tháp cao áp thiêu cháy bầy quái đông và quái bay cùng lúc.',
+  },
+  tesla_4a: {
+    name: 'Lôi Vương Đỉnh Tháp',
+    description: 'Trụ sấm sét tối thượng phóng chuyền tới 6 mục tiêu với độ suy hao cực thấp.',
+  },
+  tesla_4b: {
+    name: 'Tụ Điện Hồ Quang',
+    description: 'Tia sét quá tải gây chí mạng mạnh và sốc điện làm chậm kẻ địch tinh nhuệ.',
+  },
+
+  // Plague Alchemist line
+  alchemist_1: {
+    name: 'Tháp Luyện Độc',
+    description: 'Ném bình axit nổ lan xuyên giáp và gây sát thương độc chuẩn theo thời gian.',
+  },
+  alchemist_2: {
+    name: 'Phòng Bào Chế Độc Dược',
+    description: 'Độc dược tinh luyện ăn mòn đội hình giáp nặng và mồi chuỗi Siêu Dẫn.',
+  },
+  alchemist_3: {
+    name: 'Vạc Dịch Hạch',
+    description: 'Vạc nọc độc sôi sục ăn mòn giáp, đầu độc và làm chậm đám đông địch.',
+  },
+  alchemist_4a: {
+    name: 'Đại Giả Kim Dịch Hạch',
+    description: 'Bậc thầy độc tố gây sát thương độc chuẩn cực lớn kèm xuyên giáp nặng.',
+  },
+  alchemist_4b: {
+    name: 'Hỏa Kim Sư',
+    description: 'Bom giả kim dễ cháy phủ lửa và độc diện rộng, kích nổ Địa Ngục Lửa liên hoàn.',
+  },
+
+  // Sun Sanctum line
+  sun_1: {
+    name: 'Đền Thờ Thái Dương',
+    description: 'Hội tụ tia nắng tinh khiết gây Sát Thương Chuẩn bỏ qua mọi giáp và kháng phép.',
+  },
+  sun_2: {
+    name: 'Hải Đăng Mặt Trời',
+    description: 'Gương tụ quang thiêu đốt kẻ địch song kháng bằng sát thương chuẩn và lửa mặt trời.',
+  },
+  sun_3: {
+    name: 'Lăng Kính Bình Minh',
+    description: 'Thánh điện lăng kính tầm xa đốt xuyên những lớp phòng ngự Hắc Diện cứng nhất.',
+  },
+  sun_4a: {
+    name: 'Đài Quang Huy Tối Thượng',
+    description: 'Thương ánh sáng gây sát thương chuẩn cực lớn, thiêu đốt và có tỷ lệ trừng phạt tức thì.',
+  },
+  sun_4b: {
+    name: 'Tháp Chuông Thánh Điện',
+    description: 'Rung sóng ánh sáng gây sát thương chuẩn nổ lan, làm chậm và thu thêm +4 vàng khi hạ gục.',
+  },
 };
 
 export const HEROES_VI: Record<
@@ -391,6 +489,66 @@ export const ENEMIES_VI: Record<
     shortName: 'Malakor',
     description: 'Bạo chúa tối cao của Binh Đoàn Hắc Diện. Đập nát tuyến thủ, làm choáng tháp và tăng tốc đồng minh.',
     counterTip: 'Khắc chế: Kết hợp Phá Băng, Siêu Dẫn, Tuyệt Kỹ Tướng & Thiên Thạch!',
+  },
+  forest_troll: {
+    name: 'Quỷ Khổng Lồ Rêu Xanh',
+    shortName: 'Quỷ Rêu',
+    description: 'Gã khổng lồ rừng già có lớp da tái sinh liên tục hồi máu cho bản thân và đồng minh lân cận.',
+    counterTip: 'Khắc chế: Tập trung dồn sát thương bằng Thánh Đường Mặt Trời, Xạ Thủ hoặc Độc.',
+  },
+  goblin_sapper: {
+    name: 'Yêu Tinh Công Binh',
+    shortName: 'Công Binh',
+    description: 'Tên yêu tinh ôm thùng thuốc nổ lao điên cuồng theo bầy trên đường thung lũng.',
+    counterTip: 'Khắc chế: Doanh Trại chặn đường, Tháp Băng làm chậm hoặc Pháo/Giả Kim nổ lan.',
+  },
+  bog_stalker: {
+    name: 'Kẻ Rình Rập Đầm Lầy',
+    shortName: 'Rình Đầm',
+    description: 'Thú săn mồi đầm lầy ẩn trong sương mù, chạy cực nhanh và kháng phép thuật tốt.',
+    counterTip: 'Khắc chế: Tháp Cung Thủ, Giả Kim Độc hoặc sát thương vật lý Doanh Trại.',
+  },
+  plague_toad: {
+    name: 'Cóc Dịch Hạch',
+    shortName: 'Cóc Độc',
+    description: 'Quái thú đầm lầy da dày tiết dịch đột biến hồi máu cho lũ quái đầm lầy xung quanh.',
+    counterTip: 'Khắc chế: Tháp Pháp Sư, Tháp Băng hoặc Sát Thương Chuẩn Mặt Trời.',
+  },
+  frost_yeti: {
+    name: 'Người Tuyết Đỉnh Băng',
+    shortName: 'Người Tuyết',
+    description: 'Quái nhân núi băng khổng lồ khoác lớp da phủ băng và giáng đòn cận chiến nghiền xương.',
+    counterTip: 'Khắc chế: Tháp Bí Thuật, Thánh Đường Mặt Trời hoặc Thánh Kỵ Sĩ chặn đường.',
+  },
+  ice_banshee: {
+    name: 'Oan Hồn Băng Giá',
+    shortName: 'Oan Hồn Băng',
+    description: 'Bóng ma băng gào thét bay lơ lửng vượt qua mọi rào chắn và kháng phép rất mạnh.',
+    counterTip: 'Khắc chế: Tháp Cung Thủ, Xạ Thủ Thần Tiễn hoặc Mặt Trời (Phòng Không, xuyên chặn!).',
+  },
+  magma_hound: {
+    name: 'Chó Săn Dung Nham',
+    shortName: 'Chó Lửa',
+    description: 'Thú săn núi lửa rực cháy chạy nước rút xuyên màn tro với khả năng kháng nguyên tố cao.',
+    counterTip: 'Khắc chế: Doanh Trại chặn đường, Tháp Băng làm chậm và hỏa lực vật lý Cung Thủ.',
+  },
+  ember_brute: {
+    name: 'Khổng Lồ Dung Nham',
+    shortName: 'Khổng Lồ Lửa',
+    description: 'Chiến binh xỉ thép sở hữu song kháng vật lý và phép thuật; yếu trước Sát Thương Chuẩn và Độc.',
+    counterTip: 'Khắc chế: Thánh Đường Mặt Trời (Sát Thương Chuẩn), Giả Kim Độc hoặc phá giáp Siêu Dẫn!',
+  },
+  obsidian_knight: {
+    name: 'Hắc Kỵ Sĩ Hắc Diện',
+    shortName: 'Hắc Kỵ Sĩ',
+    description: 'Chiến binh tinh nhuệ của Malakor mặc giáp Hắc Diện dày đặc và hô vang tăng tốc đồng minh.',
+    counterTip: 'Khắc chế: Thánh Đường Mặt Trời, Tháp Bí Thuật xuyên kháng & Siêu Dẫn.',
+  },
+  void_drake: {
+    name: 'Rồng Nhật Thực',
+    shortName: 'Rồng Hư Không',
+    description: 'Quái thú có cánh tối thượng của Đêm Nhật Thực với vảy giáp cứng và lá chắn bí thuật.',
+    counterTip: 'Khắc chế: Thánh Đường Mặt Trời, Xạ Thủ Thần Tiễn, Tháp Sét hoặc Siêu Dẫn (Phòng Không!).',
   },
 };
 
@@ -593,34 +751,34 @@ export const SYNERGIES_VI: Record<
   shatter: {
     name: 'Phá Băng',
     title: 'Nứt Vỡ Băng Giá',
-    triggerSummary: 'Kẻ địch bị Làm Chậm/Đóng Băng trúng đòn Pháo Đài hoặc Xạ Thủ Thần Tiễn',
+    triggerSummary: 'Kẻ địch bị Làm Chậm/Đóng Băng (Tháp Băng / Thánh Điện Băng) trúng đòn Pháo, Thần Tiễn hoặc Thương Băng',
     bonusDescription: '+45% sát thương cộng thêm và nổ mảnh băng diện rộng 75px.',
     placementTip:
-      'Đặt Thánh Điện Băng Giá ở đầu khúc cua cùng Pháo Hạng Nặng, Pháo Địa Ngục hoặc Xạ Thủ Thần Tiễn phủ chồng tầm để kích nổ +45% Phá Băng.',
+      'Đặt Tháp Băng hoặc Thánh Điện Băng Giá ở đầu khúc cua cùng Pháo Đài, Xạ Thủ Thần Tiễn hoặc Thương Băng Xuyên Phá phủ chồng tầm để kích nổ +45% Phá Băng.',
   },
   superconduct: {
     name: 'Siêu Dẫn',
     title: 'Hồ Quang Độc Tố',
-    triggerSummary: 'Kẻ địch trúng Độc bị Tháp Sét Tesla phóng điện',
+    triggerSummary: 'Kẻ địch trúng Độc hoặc Băng (Giả Kim Độc / Độc Tiễn / Tháp Băng) bị Tháp Sét hoặc Tesla phóng điện',
     bonusDescription: 'Phá 40% Giáp & Kháng Phép trong 4 giây.',
     placementTip:
-      'Xây Cung Thủ Độc Tiễn cạnh Tháp Sét Tesla tại các điểm nghẽn trung tâm. Kẻ địch trúng độc bị sét đánh mất 40% Giáp & Kháng Phép, tan chảy cả Golem và Long Dực.',
+      'Xây Giả Kim Độc hoặc Tháp Băng cạnh Tháp Sét tại điểm nghẽn trung tâm. Kẻ địch bị sét đánh mất 40% Giáp & Kháng Phép, tan chảy cả Khổng Lồ Lửa và Rồng Nhật Thực.',
   },
   inferno: {
     name: 'Địa Ngục Lửa',
     title: 'Bùng Nổ Dung Nham',
-    triggerSummary: 'Kẻ địch đang Cháy trúng đòn Tháp Bí Thuật, Sir Roland hoặc Ignis',
+    triggerSummary: 'Kẻ địch đang Cháy trúng đòn Tháp Bí Thuật, Hỏa Kim Sư, Thánh Đường Mặt Trời, Sir Roland hoặc Ignis',
     bonusDescription: 'Kích nổ Sát Thương Chuẩn diện rộng 70px và lan lửa sang kẻ địch lân cận.',
     placementTip:
-      'Thiêu đốt đám đông giáp nặng bằng Pháo Cối Địa Ngục hoặc Ignis, sau đó kích nổ bằng Tháp Bí Thuật hoặc Sir Roland để gây Sát Thương Chuẩn xuyên mọi giáp.',
+      'Thiêu đốt đám đông giáp nặng bằng Pháo Cối Địa Ngục, Hỏa Kim Sư hoặc Ignis, sau đó kích nổ bằng Thánh Đường Mặt Trời, Tháp Bí Thuật hoặc Sir Roland để gây Sát Thương Chuẩn.',
   },
   holy_rally: {
     name: 'Thánh Chiến',
     title: 'Thánh Quang Hộ Thể',
-    triggerSummary: 'Thánh Kỵ Sĩ chiến đấu gần Sir Roland hoặc Tháp Pháp Sư (trong 180px)',
+    triggerSummary: 'Thánh Kỵ Sĩ chiến đấu gần Sir Roland, Tháp Pháp Sư hoặc Thánh Đường Mặt Trời (trong 180px)',
     bonusDescription: 'Tăng +25% Giáp và gấp 2× tốc độ hồi máu cho Thánh Kỵ Sĩ.',
     placementTip:
-      'Tập kết Thánh Kỵ Sĩ trong phạm vi 180px quanh Sir Roland hoặc bất kỳ Tháp Pháp Sư nào để nhận +25% Giáp và hồi máu gấp đôi — chặn đứng cả Trùm Malakor.',
+      'Tập kết Thánh Kỵ Sĩ trong phạm vi 180px quanh Sir Roland, Tháp Pháp Sư hoặc Thánh Đường Mặt Trời để nhận +25% Giáp và hồi máu gấp đôi — chặn đứng cả Trùm Malakor.',
   },
 };
 

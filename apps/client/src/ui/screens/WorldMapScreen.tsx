@@ -14,6 +14,7 @@ import {
   Play,
   ScrollText,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Swords,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   ACHIEVEMENT_LIST,
+  BASE_TOWER_ID_BY_TYPE,
   BASE_TOWER_IDS,
   CAMPAIGN_REGIONS,
   getMapsByRegion,
@@ -30,17 +32,19 @@ import {
   HEROES,
   isHeroUnlocked,
   MAPS,
+  normalizeTowerLoadout,
   REGION_LIST,
   REGIONS,
   type GameMode,
   type MapId,
   type RegionDefinition,
   type RegionId,
+  type TowerBaseType,
 } from '@kingdom-bastion/shared';
-import { useI18n } from '../../i18n';
+import { useI18n, type UiStringKey } from '../../i18n';
 import { useProfileStore } from '../../state';
 import { haptics } from '../../platform';
-import { AssetIcon, StarRating, SyncBadge } from '../components';
+import { AssetIcon, StarRating, SyncBadge, TowerLoadoutModal } from '../components';
 
 interface WorldMapScreenProps {
   initialMapId?: MapId;
@@ -72,6 +76,7 @@ export const WorldMapScreen: React.FC<WorldMapScreenProps> = ({
   const difficulty = useProfileStore((s) => s.selectedDifficulty);
   const selectedMode = useProfileStore((s) => s.selectedGameMode);
   const selectHero = useProfileStore((s) => s.selectHero);
+  const setSelectedTowers = useProfileStore((s) => s.setSelectedTowers);
   const setDifficulty = useProfileStore((s) => s.setDifficulty);
   const setGameMode = useProfileStore((s) => s.setGameMode);
   const markRegionSeen = useProfileStore((s) => s.markRegionSeen);
@@ -151,6 +156,12 @@ export const WorldMapScreen: React.FC<WorldMapScreenProps> = ({
     return highestUnlocked?.id ?? regMaps[0]?.id ?? 'map_01';
   });
   const [chronicleModal, setChronicleModal] = useState<ChronicleModalState>(null);
+  const [loadoutModalOpen, setLoadoutModalOpen] = useState(false);
+
+  const selectedTowers: TowerBaseType[] = useMemo(
+    () => normalizeTowerLoadout(save.profile.selectedTowers),
+    [save.profile.selectedTowers],
+  );
 
   const selectedRegion = REGIONS[selectedRegionId];
   const selectedRegionLoc = getRegionText(selectedRegionId);
@@ -869,6 +880,41 @@ export const WorldMapScreen: React.FC<WorldMapScreenProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Compact 4-Tower Loadout Preview on Level 1 */}
+              <div className="kb-panel flex items-center justify-between gap-2 rounded-2xl p-2.5">
+                <div className="min-w-0">
+                  <div className="font-display text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                    {t('loadout.activeDeck')}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    {selectedTowers.map((bt) => (
+                      <div
+                        key={bt}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-400/40 bg-black/50 p-0.5"
+                        title={t(`towerLine.${bt}` as UiStringKey)}
+                      >
+                        <AssetIcon
+                          src={`/assets/towers/${BASE_TOWER_ID_BY_TYPE[bt]}.png`}
+                          alt={t(`towerLine.${bt}Short` as UiStringKey)}
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.impactLight();
+                    setLoadoutModalOpen(true);
+                  }}
+                  className="kb-btn-stone flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold text-amber-200"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
+                  <span>{t('loadout.changeLoadout')}</span>
+                </button>
+              </div>
             </aside>
           ) : (
             /* ================= LEVEL 2 RIGHT PANEL: STAGE BRIEFING + MODE + HERO ================= */
@@ -1041,6 +1087,59 @@ export const WorldMapScreen: React.FC<WorldMapScreenProps> = ({
                 </div>
               </div>
 
+                {/* 4-Tower Loadout Strip (Level 2 Stage Briefing) */}
+                <div className="kb-panel rounded-2xl p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-xs font-bold uppercase tracking-wider text-amber-300">
+                      {t('loadout.activeDeck')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptics.impactLight();
+                        setLoadoutModalOpen(true);
+                      }}
+                      className="kb-btn-stone flex min-h-[30px] items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-amber-200"
+                    >
+                      <SlidersHorizontal className="h-3 w-3 text-amber-400" />
+                      <span>{t('loadout.changeLoadout')}</span>
+                    </button>
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    {selectedTowers.map((bt, idx) => (
+                      <button
+                        key={bt}
+                        type="button"
+                        onClick={() => {
+                          haptics.impactLight();
+                          setLoadoutModalOpen(true);
+                        }}
+                        className="relative flex flex-col items-center rounded-xl border border-amber-500/30 bg-black/40 px-1 py-1.5 transition hover:border-amber-300/75"
+                        title={t(`towerLine.${bt}` as UiStringKey)}
+                      >
+                        <span className="absolute left-1 top-0.5 font-mono text-[8px] font-bold text-amber-300/75">
+                          #{idx + 1}
+                        </span>
+                        <AssetIcon
+                          src={`/assets/towers/${BASE_TOWER_ID_BY_TYPE[bt]}.png`}
+                          alt={t(`towerLine.${bt}Short` as UiStringKey)}
+                          className="h-8 w-8 object-contain drop-shadow"
+                        />
+                        <span className="mt-0.5 w-full truncate text-center text-[9px] font-bold text-amber-100">
+                          {t(`towerLine.${bt}Short` as UiStringKey)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {effectiveMode === 'iron' && (
+                    <p className="mt-1.5 rounded-lg border border-sky-400/30 bg-sky-950/35 px-2 py-1 text-[10px] font-semibold text-sky-200">
+                      {t('loadout.ironOverrideNote')}
+                    </p>
+                  )}
+                </div>
+
               {/* 3-Hero Selector */}
               <div className="kb-panel rounded-2xl p-3">
                 <div className="mb-2 flex items-center justify-between">
@@ -1153,6 +1252,14 @@ export const WorldMapScreen: React.FC<WorldMapScreenProps> = ({
           )}
         </div>
       </main>
+
+      {/* ================= 4-TOWER PRE-BATTLE LOADOUT MODAL ================= */}
+      <TowerLoadoutModal
+        isOpen={loadoutModalOpen}
+        initialLoadout={selectedTowers}
+        onConfirm={setSelectedTowers}
+        onClose={() => setLoadoutModalOpen(false)}
+      />
 
       {/* ================= PROLOGUE / REGION CHRONICLE PARCHMENT MODAL ================= */}
       {chronicleModal && (
